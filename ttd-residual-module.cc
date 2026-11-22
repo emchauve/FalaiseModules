@@ -122,6 +122,7 @@ void ttd_residual_module::initialize(const datatools::properties & config,
   _store_cell_data_ = fps.get<bool>("store_cell_data", false);
 
   // prepare ROOT output file/tree
+  datatools::fetch_path_with_env(_output_filename_);
   _output_file_ = new TFile(_output_filename_.c_str(), "RECREATE");
   _output_tree_ = new TTree("ttd_residual", "");
   _output_tree_->Branch("ttd", &_ttd_data_);
@@ -278,7 +279,7 @@ dpp::chain_module::process_status ttd_residual_module::process(datatools::things
     _track_data_.layer_max = std::numeric_limits<uint8_t>::min();
 
     _track_data_.z_min = 10*VERTEX_ZMAX; // std::numeric_limits<float>::max();
-    _track_data_.z_max = 10*VERTEX_ZMIN; // std::numeric_limits<float>::min();
+    _track_data_.z_max = 10*VERTEX_ZMIN; // std::numeric_limits<float>::loweset();
 
     for (int xyz=0; xyz<3; xyz++) {
       _track_data_.first[xyz] = line_first_point[xyz];
