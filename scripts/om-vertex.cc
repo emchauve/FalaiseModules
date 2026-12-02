@@ -279,10 +279,12 @@ const float mc_mw_posy[13] = {-1554, -1295, -1036, -777, -518, -259, 0, 259, 518
 
 void draw_om_vertex()
 {
-  TCanvas *mw0_vtx_canvas = new TCanvas("mw0_vtx_canvas", "", 700, 500);
+  gStyle->SetOptTitle(1);
+
+  TCanvas *mw0_vtx_canvas = new TCanvas("mw0_vtx_canvas", "mw0_vtx_canvas", 700, 500);
   mw0_vtx_histo.Draw("colz");
 
-  TCanvas *mw1_vtx_canvas = new TCanvas("mw1_vtx_canvas", "", 700, 500);
+  TCanvas *mw1_vtx_canvas = new TCanvas("mw1_vtx_canvas", "mw1_vtx_canvas", 700, 500);
   mw1_vtx_histo.Draw("colz");
 
   std::ifstream fit_output ("fit-vertex.txt");
@@ -292,23 +294,31 @@ void draw_om_vertex()
   float data_om_widthx, data_om_widthy;
 
   float data_it_mw_posx[20];
+  float data_it_mw_rmsx[20];
   float data_it_mw_posx_stat[20];
   memset(data_it_mw_posx, 0, sizeof(data_it_mw_posx));
+  memset(data_it_mw_rmsx, 0, sizeof(data_it_mw_rmsx));
   memset(data_it_mw_posx_stat, 0, sizeof(data_it_mw_posx_stat));
 
   float data_it_mw_posy[13];
+  float data_it_mw_rmsy[13];
   float data_it_mw_posy_stat[13];
   memset(data_it_mw_posy, 0, sizeof(data_it_mw_posy));
+  memset(data_it_mw_rmsy, 0, sizeof(data_it_mw_rmsy));
   memset(data_it_mw_posy_stat, 0, sizeof(data_it_mw_posy_stat));
 
   float data_fr_mw_posx[20];
+  float data_fr_mw_rmsx[20];
   float data_fr_mw_posx_stat[20];
   memset(data_fr_mw_posx, 0, sizeof(data_fr_mw_posx));
+  memset(data_fr_mw_rmsx, 0, sizeof(data_fr_mw_rmsx));
   memset(data_fr_mw_posx_stat, 0, sizeof(data_fr_mw_posx_stat));
 
   float data_fr_mw_posy[13];
+  float data_fr_mw_rmsy[13];
   float data_fr_mw_posy_stat[13];
   memset(data_fr_mw_posy, 0, sizeof(data_fr_mw_posy));
+  memset(data_fr_mw_rmsy, 0, sizeof(data_fr_mw_rmsy));
   memset(data_fr_mw_posy_stat, 0, sizeof(data_fr_mw_posy_stat));
 
   while (fit_output >> om_num) {
@@ -334,11 +344,13 @@ void draw_om_vertex()
 
       if ((om_column > 0) && (om_column < 19)) {
 	data_it_mw_posx[om_column] += data_om_posx;
+	data_it_mw_rmsx[om_column] += data_om_posx*data_om_posx;
 	data_it_mw_posx_stat[om_column]++;
       }
 
       if ((om_row > 1) && (om_row < 11)) {
 	data_it_mw_posy[om_row] += data_om_posy;
+	data_it_mw_rmsy[om_row] += data_om_posy*data_om_posy;
 	data_it_mw_posy_stat[om_row]++;
       }
 
@@ -362,11 +374,13 @@ void draw_om_vertex()
 
       if ((om_column > 0) && (om_column < 19)) {
 	data_fr_mw_posx[om_column] += data_om_posx;
+	data_fr_mw_rmsx[om_column] += data_om_posx*data_om_posx;
 	data_fr_mw_posx_stat[om_column]++;
       }
 
       if ((om_row > 1) && (om_row < 11)) {
 	data_fr_mw_posy[om_row] += data_om_posy;
+	data_fr_mw_rmsy[om_row] += data_om_posy*data_om_posy;
 	data_fr_mw_posy_stat[om_row]++;
       }
 
@@ -393,6 +407,7 @@ void draw_om_vertex()
 
     if (data_it_mw_posx_stat[om_column] != 0) {
       data_it_mw_posx[om_column] /= data_it_mw_posx_stat[om_column];
+      data_it_mw_rmsx[om_column] = std::sqrt(data_it_mw_rmsx[om_column]/data_it_mw_posx_stat[om_column] - data_it_mw_posx[om_column]*data_it_mw_posx[om_column]);
       TLine *line = new TLine (data_it_mw_posx[om_column], -1.5, data_it_mw_posx[om_column], 1.5);
       line->SetLineStyle(kDotted); line->Draw();
     }
@@ -401,6 +416,7 @@ void draw_om_vertex()
 
     if (data_fr_mw_posx_stat[om_column] != 0) {
       data_fr_mw_posx[om_column] /= data_fr_mw_posx_stat[om_column];
+      data_fr_mw_rmsx[om_column] = std::sqrt(data_fr_mw_rmsx[om_column]/data_fr_mw_posx_stat[om_column] - data_fr_mw_posx[om_column]*data_fr_mw_posx[om_column]);
       TLine *line = new TLine (data_fr_mw_posx[om_column], -1.5, data_fr_mw_posx[om_column], 1.5);
       line->SetLineStyle(kDotted); line->Draw();
     }
@@ -413,6 +429,7 @@ void draw_om_vertex()
 
     if (data_it_mw_posy_stat[om_row] != 0) {
       data_it_mw_posy[om_row] /= data_it_mw_posy_stat[om_row];
+      data_it_mw_rmsy[om_row] = std::sqrt(data_it_mw_rmsy[om_row]/data_it_mw_posy_stat[om_row] - data_it_mw_posy[om_row]*data_it_mw_posy[om_row]);
       TLine *line = new TLine (-2.75, data_it_mw_posy[om_row], 2.75, data_it_mw_posy[om_row]);
       line->SetLineStyle(kDotted); line->Draw();
     }
@@ -421,33 +438,36 @@ void draw_om_vertex()
 
     if (data_fr_mw_posy_stat[om_row] != 0) {
       data_fr_mw_posy[om_row] /= data_fr_mw_posy_stat[om_row];
+      data_fr_mw_rmsy[om_row] = std::sqrt(data_fr_mw_rmsy[om_row]/data_fr_mw_posy_stat[om_row] - data_fr_mw_posy[om_row]*data_fr_mw_posy[om_row]);
       TLine *line = new TLine (-2.75, data_fr_mw_posy[om_row], 2.75, data_fr_mw_posy[om_row]);
       line->SetLineStyle(kDotted); line->Draw();
     }
 
   }
 
-  printf("COLUMN :     MC    DATA-IT  DATA-FR   <DATA>\n");
+  printf("COLUMN :       MC        DATA-IT        DATA-FR   <DATA>\n");
   // printf("  [XX] :  XXXX.X  XXXX.X  XXXX.X");
   for (int om_column=0; om_column<20; om_column++) {
-    printf("  [%02d] :  %7.1f  %7.1f  %7.1f  %7.1f\n",
+    printf("  [%02d] :  %7.1f  %7.1f ± %2.1f  %7.1f ± %2.1f  %7.1f\n",
 	   om_column, mc_mw_posx[om_column],
-	   1000*data_it_mw_posx[om_column], 1000*data_fr_mw_posx[om_column],
+	   1000*data_it_mw_posx[om_column], 1000*data_it_mw_rmsx[om_column],
+	   1000*data_fr_mw_posx[om_column], 1000*data_fr_mw_rmsx[om_column],
 	   1000*(data_it_mw_posx[om_column]+data_fr_mw_posx[om_column])/2);
   }
 
   printf("\n");
 
-  printf(" ROW   :     MC    DATA-IT  DATA-FR   <DATA>\n");
+  printf(" ROW :         MC        DATA-IT                DATA-FR           <DATA>\n");
   // printf("  [XX] :  XXXX.X  XXXX.X  XXXX.X");
   for (int om_row=0; om_row<13; om_row++) {
-    printf("  [%02d] :  %7.1f  %7.1f  %7.1f  %7.1f\n",
+    printf("  [%02d] :  %7.1f  %7.1f ± %2.1f (%+5.1f)  %7.1f ± %2.1f (%+5.1f)  %7.1f\n",
 	   om_row, mc_mw_posy[om_row],
-	   1000*data_it_mw_posy[om_row], 1000*data_fr_mw_posy[om_row],
+	   1000*data_it_mw_posy[om_row], 1000*data_it_mw_rmsy[om_row], data_it_mw_posy[om_row] ? 1000*data_it_mw_posy[om_row]-mc_mw_posy[om_row] : 0,
+	   1000*data_fr_mw_posy[om_row], 1000*data_fr_mw_rmsy[om_row], data_fr_mw_posy[om_row] ? 1000*data_fr_mw_posy[om_row]-mc_mw_posy[om_row] : 0,
 	   1000*(data_it_mw_posy[om_row]+data_fr_mw_posy[om_row])/2);
-    if ((om_row > 1) && (om_row < 10))
-      printf("                                            %+7.1f\n",
-	     1000*(data_it_mw_posy[om_row+1]+data_fr_mw_posy[om_row+1])/2-1000*(data_it_mw_posy[om_row]+data_fr_mw_posy[om_row])/2);
+    // if ((om_row > 1) && (om_row < 10))
+    //   printf("                                            %+7.1f\n",
+    // 	     1000*(data_it_mw_posy[om_row+1]+data_fr_mw_posy[om_row+1])/2-1000*(data_it_mw_posy[om_row]+data_fr_mw_posy[om_row])/2);
   }
 
 
