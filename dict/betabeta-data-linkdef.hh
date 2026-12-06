@@ -1,4 +1,4 @@
-#include "betabeta-data.cc"
+#include "datamodels/betabeta-data.cc"
 
 #pragma link off all globals;
 #pragma link off all classes;

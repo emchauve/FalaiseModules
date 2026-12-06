@@ -1,4 +1,4 @@
-#include "ttd-residual-data.cc"
+#include "datamodels/ttd-residual-data.cc"
 
 #pragma link off all globals;
 #pragma link off all classes;

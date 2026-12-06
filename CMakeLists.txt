@@ -7,25 +7,32 @@ find_package(Falaise REQUIRED)
 add_compile_options(-W -Wall -Werror -O2)
 include_directories(${CMAKE_CURRENT_SOURCE_DIR})
 
-root_generate_dictionary(betabeta-data LINKDEF dict/betabeta-data-linkdef.hh)
-root_generate_dictionary(ttd-residual-data LINKDEF dict/ttd-residual-data-linkdef.hh)
-root_generate_dictionary(udd-calorimeter-waveform-flagging-data LINKDEF dict/udd-calorimeter-waveform-flagging-data-linkdef.hh)
+# automated ROOT dictionnaries generation
+file(GLOB root_linkdef_files dict/*-linkdef.hh)
+foreach(root_linkdef_file ${root_linkdef_files})
+  cmake_path(GET root_linkdef_file STEM root_linkdef_stem)
+  string(REPLACE "-linkdef" "" root_dictionnary ${root_linkdef_stem})
+  message(STATUS "Adding ROOT dictionnary \"${root_dictionnary}\"")
+  root_generate_dictionary(${root_dictionnary} LINKDEF ${root_linkdef_file})
+  list(APPEND root_dictionnaries ${root_dictionnary})
+endforeach(root_linkdef_file ${root_linkdef_files})
 
 add_library(FalaiseModules SHARED
-
+  ${root_dictionnaries}
   bank-removal-module.cc
-
   betabeta-selection-module.cc
-  betabeta-data
-
+  geo_test.cc
   cd-killer-module.cc
   ttd-residual-module.cc
-  ttd-residual-data
 )
 
 target_link_libraries(FalaiseModules Falaise::FalaiseModule)
 
-# for file in conf/*in ...
-configure_file("conf/betabeta-selection-pipeline.conf.in" "betabeta-selection-pipeline.conf")
-configure_file("conf/cd-killer-pipeline.conf.in" "cd-killer-pipeline.conf")
-configure_file("conf/ttd-residual-pipeline.conf.in" "ttd-residual-pipeline.conf")
+# automated CONF file generation
+file(GLOB configuration_files conf/*.conf.in)
+foreach(configuration_file ${configuration_files})
+  cmake_path(GET configuration_file FILENAME configuration_stem)
+  string(REPLACE ".in" "" configuration_stem ${configuration_stem})
+  message(STATUS "Configuring ${configuration_stem}")
+  configure_file(${configuration_file} ${configuration_stem})
+endforeach(configuration_file ${configuration_files})

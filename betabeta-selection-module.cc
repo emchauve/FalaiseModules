@@ -1,4 +1,4 @@
-#include "betabeta-data.cc"
+#include "datamodels/betabeta-data.cc"
 
 #include <bayeux/dpp/chain_module.h>
 #include <bayeux/datatools/service_manager.h>

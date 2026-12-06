@@ -1,7 +1,7 @@
 #include <stdint.h>
 #include <vector>
-struct
-alpha_data
+
+struct alpha_data
 {
   // float time;
   // float length;
@@ -13,20 +13,27 @@ alpha_data
 
 struct beta_data
 {
+  uint16_t cluster_id;
+  uint16_t particle_id;
+
+  uint16_t om_num;
+  uint16_t flag;
+
+  float amplitude;
+  float charge;
   float energy;
-  float time;
+
+  double time;
+  double raw_time;
+
+  //
 
   float source_vtx[3];
   float calo_vtx[3];
 
+
   float length;
   double mean_anode;
-
-  uint16_t cluster_id;
-  uint16_t particle_id;
-
-  uint16_t flag;
-  uint16_t om_num;
 
   uint16_t nb_cells;
   uint16_t nb_cells_withz;
@@ -34,10 +41,16 @@ struct beta_data
 
 struct gamma_data
 {
-  float energy;
-  float time;
-
   uint16_t om_num;
+  uint16_t flag;
+
+  float amplitude;
+  float charge;
+  float energy;
+
+  double time;
+  double raw_time;
+
 };
 
 struct betabeta_data

@@ -1,4 +1,4 @@
-#include "ttd-residual-data.cc"
+#include "datamodels/ttd-residual-data.cc"
 
 #include <bayeux/dpp/chain_module.h>
 #include <bayeux/datatools/service_manager.h>
