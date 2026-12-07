@@ -238,27 +238,37 @@ void fit_om_vertex (TH2F *om_vtx_histo)
   const char *om_char = &(om_vtx_histo->GetName()[13]);
   const int om_num = std::atoi(om_char);
 
-  // std::ofstream fit_output ("fit-vertex.txt", std::ios::app);
-  // fit_output << om_num << "\t"
-  // 	     << 0.5*(px3_min+px3_max) << "\t"
-  // 	     << 0.5*(py3_min+py3_max) << "\t"
-  // 	     << px3_max-px3_min << "\t"
-  // 	     << py3_max-py3_min << "\t"
-  // 	     << std::endl;
-  // fit_output.close();
+  std::ofstream fit_output ("fit-vertex.txt", std::ios::app);
+  fit_output << om_num << "\t"
+	     << 0.5*(px3_min+px3_max) << "\t"
+	     << 0.5*(py3_min+py3_max) << "\t"
+	     << px3_max-px3_min << "\t"
+	     << py3_max-py3_min << "\t"
+	     << std::endl;
+  fit_output.close();
 
 }
 
 
+
 void fit_all_om_vertex()
 {
-  for (int om=0; om<520; om++) {
+  // TH1F *om_vtx_entries_histo = new TH1F ("om_vtx_entries_histo", "", 1000, 0, 100000);
 
-    if ((om % 13) == 0) continue;
-    if ((om % 13) == 12) continue;
+  // // MW
+  // for (int om=0; om<520; om++) {
+  //   if ((om % 13) == 0) continue;
+  //   if ((om % 13) == 12) continue;
+  //   TH2F *om_vtx_histo = (TH2F*)(gROOT->FindObject(Form("om_vtx_histo_%03d",om)));
+  //   if (om_vtx_histo->GetEntries() < 10000) continue;
+  //   fit_om_vertex(om_vtx_histo);
+  // }
 
+  // XW
+  for (int om=520; om<647; om++) {
     TH2F *om_vtx_histo = (TH2F*)(gROOT->FindObject(Form("om_vtx_histo_%03d",om)));
-    if (om_vtx_histo->GetEntries() < 10000) continue;
+    // om_vtx_entries_histo->Fill(om_vtx_histo->GetEntries());
+    if (om_vtx_histo->GetEntries() < 5000) continue;
     fit_om_vertex(om_vtx_histo);
   }
 
@@ -461,14 +471,260 @@ void draw_mw_om_vertex()
   // printf("  [XX] :  XXXX.X  XXXX.X  XXXX.X");
   for (int om_row=0; om_row<13; om_row++) {
     printf("  [%02d] :  %7.1f  %7.1f ± %2.1f (%+5.1f)  %7.1f ± %2.1f (%+5.1f)  %7.1f\n",
-	   om_row, mc_mw_posy[om_row],
-	   1000*data_it_mw_posy[om_row], 1000*data_it_mw_rmsy[om_row], data_it_mw_posy[om_row] ? 1000*data_it_mw_posy[om_row]-mc_mw_posy[om_row] : 0,
-	   1000*data_fr_mw_posy[om_row], 1000*data_fr_mw_rmsy[om_row], data_fr_mw_posy[om_row] ? 1000*data_fr_mw_posy[om_row]-mc_mw_posy[om_row] : 0,
-	   1000*(data_it_mw_posy[om_row]+data_fr_mw_posy[om_row])/2);
+	   om_row, mc_mw_posz[om_row],
+	   1000*data_it_mw_posz[om_row], 1000*data_it_mw_rmsz[om_row], data_it_mw_posz[om_row] ? 1000*data_it_mw_posz[om_row]-mc_mw_posz[om_row] : 0,
+	   1000*data_fr_mw_posz[om_row], 1000*data_fr_mw_rmsz[om_row], data_fr_mw_posz[om_row] ? 1000*data_fr_mw_posz[om_row]-mc_mw_posz[om_row] : 0,
+	   1000*(data_it_mw_posz[om_row]+data_fr_mw_posz[om_row])/2);
     // if ((om_row > 1) && (om_row < 10))
     //   printf("                                            %+7.1f\n",
-    // 	     1000*(data_it_mw_posy[om_row+1]+data_fr_mw_posy[om_row+1])/2-1000*(data_it_mw_posy[om_row]+data_fr_mw_posy[om_row])/2);
+    // 	     1000*(data_it_mw_posz[om_row+1]+data_fr_mw_posz[om_row+1])/2-1000*(data_it_mw_posz[om_row]+data_fr_mw_posz[om_row])/2);
   }
 
+}
+
+
+TH2F xw0_vtx_histo ("xw0_vtx_histo", "XW0 VERTEX;X (m); Z (m)", 300, -1.5, 1.5, 400, -2, 2);
+TH2F xw1_vtx_histo ("xw1_vtx_histo", "XW1 VERTEX;X (m); Z (m)", 300, -1.5, 1.5, 400, -2, 2);
+
+TH2F xw0_widthx_histo ("xw0_widthx_histo", "", 4, 0, 4, 16, 0, 16);
+TH2F xw0_widthz_histo ("xw0_widthz_histo", "", 4, 0, 4, 16, 0, 16);
+TH2F xw1_widthx_histo ("xw1_widthx_histo", "", 4, 0, 4, 16, 0, 16);
+TH2F xw1_widthz_histo ("xw1_widthz_histo", "", 4, 0, 4, 16, 0, 16);
+
+// mc_xw_posz delta = 203
+// const float mc_xw_posx[4] = {-333, -130, 130, 333};
+const float mc_xw_posx[8] = {-130, -333, -130, -333, 130, 333, 130, 333};
+
+// mc_xw_posz delta = 212
+const float mc_xw_posz[16] = {-1590, -1378, -1166, -954, -742, -530, -318, -106, 106, 318, 530, 742, 954, 1166, 1378, 1590};
+
+void draw_xw_om_vertex()
+{
+  gStyle->SetOptTitle(1);
+
+  TCanvas *xw_vtx_canvas = new TCanvas("xw_vtx_canvas", "", 700, 500);
+  xw_vtx_canvas->Divide(2,1);
+  xw_vtx_canvas->cd(1);
+  xw0_vtx_histo.Draw("colz");
+  xw_vtx_canvas->cd(2);
+  xw1_vtx_histo.Draw("colz");
+
+  std::ifstream fit_output ("xw-vertex.txt");
+
+  int om_num;
+  float data_om_posx, data_om_posz;
+  float data_om_widthx, data_om_widthz;
+
+  float data_it_xw_posx[4];
+  float data_it_xw_rmsx[4];
+  float data_it_xw_posx_stat[4];
+  memset(data_it_xw_posx, 0, sizeof(data_it_xw_posx));
+  memset(data_it_xw_rmsx, 0, sizeof(data_it_xw_rmsx));
+  memset(data_it_xw_posx_stat, 0, sizeof(data_it_xw_posx_stat));
+
+  float data_it_xw_posz[16];
+  float data_it_xw_rmsz[16];
+  float data_it_xw_posz_stat[16];
+  memset(data_it_xw_posz, 0, sizeof(data_it_xw_posz));
+  memset(data_it_xw_rmsz, 0, sizeof(data_it_xw_rmsz));
+  memset(data_it_xw_posz_stat, 0, sizeof(data_it_xw_posz_stat));
+
+  float data_fr_xw_posx[4];
+  float data_fr_xw_rmsx[4];
+  float data_fr_xw_posx_stat[4];
+  memset(data_fr_xw_posx, 0, sizeof(data_fr_xw_posx));
+  memset(data_fr_xw_rmsx, 0, sizeof(data_fr_xw_rmsx));
+  memset(data_fr_xw_posx_stat, 0, sizeof(data_fr_xw_posx_stat));
+
+  float data_fr_xw_posz[16];
+  float data_fr_xw_rmsz[16];
+  float data_fr_xw_posz_stat[16];
+  memset(data_fr_xw_posz, 0, sizeof(data_fr_xw_posz));
+  memset(data_fr_xw_rmsz, 0, sizeof(data_fr_xw_rmsz));
+  memset(data_fr_xw_posz_stat, 0, sizeof(data_fr_xw_posz_stat));
+
+  while (fit_output >> om_num) {
+
+    fit_output >> data_om_posx >> data_om_posz >> data_om_widthx >> data_om_widthz;
+
+    if ((om_num < 520) || (om_num >= 648)) {
+      printf("*** not XW OM !!!\n");
+      continue;
+    }
+
+    const int om_side = (om_num-520)/64;
+    const int om_wall = (om_num-520-om_side*64)/32;
+    const int om_column = (om_num-520-om_side*64-om_wall*32)/16;
+    const int om_row    = (om_num-520-om_side*64-om_wall*32)%16;
+
+    if (om_wall == 0) {
+
+      xw_vtx_canvas->cd(1);
+
+      if (om_side == 0) {
+	xw0_widthx_histo.SetBinContent(1-om_column, 1+om_row, data_om_widthx);
+	xw0_widthz_histo.SetBinContent(1-om_column, 1+om_row, data_om_widthz);
+      } else {
+	xw0_widthx_histo.SetBinContent(3+om_column, 1+om_row, data_om_widthx);
+	xw0_widthz_histo.SetBinContent(3+om_column, 1+om_row, data_om_widthz);
+      }
+
+      const int xw_posx_index = om_wall*2 + om_column;
+
+      TMarker *mc_marker = new TMarker(mc_xw_posx[om_side*4+xw_posx_index]/1E3, mc_xw_posz[om_row]/1E3, 20);
+      mc_marker->SetMarkerColor(kRed+1);
+      mc_marker->Draw();
+
+      TMarker *data_marker = new TMarker(data_om_posx, data_om_posz, 2);
+      data_marker->SetMarkerSize(2);
+      data_marker->Draw();
+
+      if (om_side == 0) {
+	data_it_xw_posx[xw_posx_index] += data_om_posx;
+	data_it_xw_rmsx[xw_posx_index] += data_om_posx*data_om_posx;
+	data_it_xw_posx_stat[xw_posx_index]++;
+	if ((om_row > 1) && (om_row < 14)) {
+	  data_it_xw_posz[om_row] += data_om_posz;
+	  data_it_xw_rmsz[om_row] += data_om_posz*data_om_posz;
+	  data_it_xw_posz_stat[om_row]++;
+	}
+      } else {
+	data_fr_xw_posx[xw_posx_index] += data_om_posx;
+	data_fr_xw_rmsx[xw_posx_index] += data_om_posx*data_om_posx;
+	data_fr_xw_posx_stat[xw_posx_index]++;
+	if ((om_row > 1) && (om_row < 14)) {
+	  data_fr_xw_posz[om_row] += data_om_posz;
+	  data_fr_xw_rmsz[om_row] += data_om_posz*data_om_posz;
+	  data_fr_xw_posz_stat[om_row]++;
+	}
+      }
+
+    }
+
+    else { // OM_WALL == 1
+
+      xw_vtx_canvas->cd(2);
+
+      if (om_side == 0) {
+	xw1_widthx_histo.SetBinContent(1-om_column, 1+om_row, data_om_widthx);
+	xw1_widthz_histo.SetBinContent(1-om_column, 1+om_row, data_om_widthz);
+      } else {
+	xw1_widthx_histo.SetBinContent(3+om_column, 1+om_row, data_om_widthx);
+	xw1_widthz_histo.SetBinContent(3+om_column, 1+om_row, data_om_widthz);
+      }
+
+      const int xw_posx_index = om_wall*2 + om_column;
+
+      TMarker *mc_marker = new TMarker(mc_xw_posx[om_side*4+xw_posx_index]/1E3, mc_xw_posz[om_row]/1E3, 20);
+      mc_marker->SetMarkerColor(kRed+1);
+      mc_marker->Draw();
+
+      TMarker *data_marker = new TMarker(data_om_posx, data_om_posz, 2);
+      data_marker->SetMarkerSize(2);
+      data_marker->Draw();
+
+      if (om_side == 0) {
+	data_it_xw_posx[xw_posx_index] += data_om_posx;
+	data_it_xw_rmsx[xw_posx_index] += data_om_posx*data_om_posx;
+	data_it_xw_posx_stat[xw_posx_index]++;
+	if ((om_row > 1) && (om_row < 14)) {
+	  data_it_xw_posz[om_row] += data_om_posz;
+	  data_it_xw_rmsz[om_row] += data_om_posz*data_om_posz;
+	  data_it_xw_posz_stat[om_row]++;
+	}
+      } else {
+	data_fr_xw_posx[xw_posx_index] += data_om_posx;
+	data_fr_xw_rmsx[xw_posx_index] += data_om_posx*data_om_posx;
+	data_fr_xw_posx_stat[xw_posx_index]++;
+	if ((om_row > 1) && (om_row < 14)) {
+	  data_fr_xw_posz[om_row] += data_om_posz;
+	  data_fr_xw_rmsz[om_row] += data_om_posz*data_om_posz;
+	  data_fr_xw_posz_stat[om_row]++;
+	}
+      }
+
+    }
+
+
+    TBox *box = new TBox(data_om_posx-data_om_widthx/2,
+			 data_om_posz-data_om_widthz/2,
+			 data_om_posx+data_om_widthx/2,
+			 data_om_posz+data_om_widthz/2);
+    box->SetFillStyle(0);
+    // box->SetLineColor(kBlack);
+    // box->SetLineWidth(2);
+    box->Draw();
+
+  }
+
+  fit_output.close();
+
+
+  for (int om_column=0; om_column<4; om_column++) {
+
+    if (om_column < 2)
+      xw_vtx_canvas->cd(1);
+    else
+      xw_vtx_canvas->cd(2);
+
+    if (data_it_xw_posx_stat[om_column] != 0) {
+      data_it_xw_posx[om_column] /= data_it_xw_posx_stat[om_column];
+      data_it_xw_rmsx[om_column] = std::sqrt(data_it_xw_rmsx[om_column]/data_it_xw_posx_stat[om_column] - data_it_xw_posx[om_column]*data_it_xw_posx[om_column]);
+      TLine *line = new TLine (data_it_xw_posx[om_column], -1.5, data_it_xw_posx[om_column], 1.5);
+      line->SetLineStyle(kDotted); line->Draw();
+    }
+
+    if (data_fr_xw_posx_stat[om_column] != 0) {
+      data_fr_xw_posx[om_column] /= data_fr_xw_posx_stat[om_column];
+      data_fr_xw_rmsx[om_column] = std::sqrt(data_fr_xw_rmsx[om_column]/data_fr_xw_posx_stat[om_column] - data_fr_xw_posx[om_column]*data_fr_xw_posx[om_column]);
+      TLine *line = new TLine (data_fr_xw_posx[om_column], -1.5, data_fr_xw_posx[om_column], 1.5);
+      line->SetLineStyle(kDotted); line->Draw();
+    }
+
+  }
+
+  for (int om_row=0; om_row<16; om_row++) {
+
+    xw_vtx_canvas->cd(1);
+
+    if (data_it_xw_posz_stat[om_row] != 0) {
+      data_it_xw_posz[om_row] /= data_it_xw_posz_stat[om_row];
+      data_it_xw_rmsz[om_row] = std::sqrt(data_it_xw_rmsz[om_row]/data_it_xw_posz_stat[om_row] - data_it_xw_posz[om_row]*data_it_xw_posz[om_row]);
+      TLine *line = new TLine (-0.75, data_it_xw_posz[om_row], 0.75, data_it_xw_posz[om_row]);
+      line->SetLineStyle(kDotted); line->Draw();
+    }
+
+    xw_vtx_canvas->cd(2);
+
+    if (data_fr_xw_posz_stat[om_row] != 0) {
+      data_fr_xw_posz[om_row] /= data_fr_xw_posz_stat[om_row];
+      data_fr_xw_rmsz[om_row] = std::sqrt(data_fr_xw_rmsz[om_row]/data_fr_xw_posz_stat[om_row] - data_fr_xw_posz[om_row]*data_fr_xw_posz[om_row]);
+      TLine *line = new TLine (-0.75, data_fr_xw_posz[om_row], 0.75, data_fr_xw_posz[om_row]);
+      line->SetLineStyle(kDotted); line->Draw();
+    }
+
+  }
+
+  printf("COLUMN :       MC        DATA-IT        DATA-FR   <DATA>\n");
+  // printf("  [XX] :  XXXX.X  XXXX.X  XXXX.X");
+  for (int om_column=0; om_column<4; om_column++) {
+    printf("  [%02d] :  %7.1f  %7.1f ± %2.1f  %7.1f ± %2.1f  %7.1f\n",
+	   om_column, mc_xw_posx[om_column],
+	   1000*data_it_xw_posx[om_column], 1000*data_it_xw_rmsx[om_column],
+	   1000*data_fr_xw_posx[om_column], 1000*data_fr_xw_rmsx[om_column],
+	   1000*(data_it_xw_posx[om_column]+data_fr_xw_posx[om_column])/2);
+  }
+
+  printf("\n");
+
+  printf(" ROW :         MC        DATA-IT                DATA-FR           <DATA>\n");
+  // printf("  [XX] :  XXXX.X  XXXX.X  XXXX.X");
+  for (int om_row=0; om_row<16; om_row++) {
+    printf("  [%02d] :  %7.1f  %7.1f ± %2.1f (%+5.1f)  %7.1f ± %2.1f (%+5.1f)  %7.1f\n",
+	   om_row, mc_xw_posz[om_row],
+	   1000*data_it_xw_posz[om_row], 1000*data_it_xw_rmsz[om_row], data_it_xw_posz[om_row] ? 1000*data_it_xw_posz[om_row]-mc_xw_posz[om_row] : 0,
+	   1000*data_fr_xw_posz[om_row], 1000*data_fr_xw_rmsz[om_row], data_fr_xw_posz[om_row] ? 1000*data_fr_xw_posz[om_row]-mc_xw_posz[om_row] : 0,
+	   1000*(data_it_xw_posz[om_row]+data_fr_xw_posz[om_row])/2);
+  }
 
 }
