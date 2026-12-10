@@ -19,6 +19,7 @@ endforeach(root_linkdef_file ${root_linkdef_files})
 
 add_library(FalaiseModules SHARED
   ${root_dictionnaries}
+  blank-module.cc
   bank-removal-module.cc
   betabeta-selection-module.cc
   geo_test.cc
