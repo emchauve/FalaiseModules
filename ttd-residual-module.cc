@@ -302,11 +302,6 @@ dpp::chain_module::process_status ttd_residual_module::process(datatools::things
 
     uint32_t trajectory_side = 0;
 
-    // uint32_t cluster_row_min = std::numeric_limits<uint32_t>::max();
-    // uint32_t cluster_row_max = std::numeric_limits<uint32_t>::min();
-    // uint32_t cluster_layer_min = std::numeric_limits<uint32_t>::max();
-    // uint32_t cluster_layer_max = std::numeric_limits<uint32_t>::min();
-
     bool cluster_has_cell[2034];
     memset(cluster_has_cell, 0, sizeof(cluster_has_cell));
 
@@ -425,9 +420,6 @@ dpp::chain_module::process_status ttd_residual_module::process(datatools::things
 	const geomtools::vector_3d & cell_pos  = cell_placement.get_translation();
 	const double & tracker_hit_x = cell_pos.getX();
 	const double & tracker_hit_y = cell_pos.getY();
-
-	// double near_point_x, near_point_y;
-	// this->nearest_line_point_2d(line_first_point, line_last_point, tracker_hit_x, tracker_hit_y, near_point_x, near_point_y);
 
 	geomtools::vector_3d nearest_line_point_missed;
 	this->nearest_line_point_3d(line_first_point, line_last_point, tracker_hit_x, tracker_hit_y, nearest_line_point_missed);
@@ -578,8 +570,8 @@ dpp::chain_module::process_status ttd_residual_module::process(datatools::things
       _track_data_.theta = 90 - _track_data_.theta;
     }
 
-    // convert phi to get [-90;0;+90] for track
-    // going the calo left/front/right in top view
+    // convert phi to get [-90;0;+90] for track going
+    // to the calo at left/front/right in top view
     // in the point of view source => calo direction
 
     if (_track_data_.phi > 90)
