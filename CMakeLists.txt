@@ -17,15 +17,18 @@ foreach(root_linkdef_file ${root_linkdef_files})
   list(APPEND root_dictionnaries ${root_dictionnary})
 endforeach(root_linkdef_file ${root_linkdef_files})
 
+# automated addition of modules
+file(GLOB module_files modules/*.cc)
+foreach(module_file ${module_files})
+  cmake_path(GET module_file STEM module_name)
+  message(STATUS "Adding module \"${module_name}\"")
+  list(APPEND module_list ${module_file})
+endforeach(module_file ${module_files})
+
 add_library(FalaiseModules SHARED
   ${root_dictionnaries}
-  blank-module.cc
-  bank-removal-module.cc
-  betabeta-selection-module.cc
-  geo_test.cc
-  cd-killer-module.cc
-  ttd-residual-module.cc
-)
+  ${module_list}
+  )
 
 target_link_libraries(FalaiseModules Falaise::FalaiseModule)
 

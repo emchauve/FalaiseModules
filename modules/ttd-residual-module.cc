@@ -363,7 +363,7 @@ dpp::chain_module::process_status ttd_residual_module::process(datatools::things
 
 	_cell_data_.flag = 0;
 	_cell_data_.gg_num = gg_num;
-	_cell_data_.time_anode = tracker_hit->get_anode_time();
+	_cell_data_.time_anode = tracker_hit->get_anode_drift_time();
 
 	if (tracker_hit_properties.has_key("bottom_drift_time")) {
 	  _cell_data_.time_bottom_cathode = tracker_hit_properties.fetch_real("bottom_drift_time");
