@@ -32,6 +32,10 @@ add_library(FalaiseModules SHARED
 
 target_link_libraries(FalaiseModules Falaise::FalaiseModule)
 
+# executable
+add_executable(extract_event extract_event.cc)
+target_link_libraries(extract_event Falaise::Falaise)
+
 # automated CONF file generation
 file(GLOB configuration_files conf/*.conf.in)
 foreach(configuration_file ${configuration_files})
