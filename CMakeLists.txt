@@ -27,14 +27,18 @@ endforeach(module_file ${module_files})
 
 add_library(FalaiseModules SHARED
   ${root_dictionnaries}
-  ${module_list}
-  )
+  ${module_list})
 
 target_link_libraries(FalaiseModules Falaise::FalaiseModule)
 
-# executable
-add_executable(extract_event extract_event.cc)
-target_link_libraries(extract_event Falaise::Falaise)
+# automated addition of programs
+file(GLOB program_files programs/*.cc)
+foreach(program_file ${program_files})
+  cmake_path(GET program_file STEM program_name)
+  message(STATUS "Adding program \"${program_name}\"")
+  add_executable(${program_name} ${program_file})
+  target_link_libraries(${program_name} Falaise::Falaise)
+endforeach(program_file ${program_files})
 
 # automated CONF file generation
 file(GLOB configuration_files conf/*.conf.in)
@@ -44,3 +48,4 @@ foreach(configuration_file ${configuration_files})
   message(STATUS "Configuring ${configuration_stem}")
   configure_file(${configuration_file} ${configuration_stem})
 endforeach(configuration_file ${configuration_files})
+
