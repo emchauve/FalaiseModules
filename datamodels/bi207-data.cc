@@ -12,8 +12,8 @@ struct bi207_electron_track_data
   uint16_t flag;
   // 0x001 = side
   // 0x002 = delayed
-  // 0x004 = multiple ttd
-  // 0x008
+  // 0x004 = multiple ttd solution
+  // 0x008 = has kink(s)
   // 0x010 = has Bi207 vertex
   // 0x020 = has MW vertex
   // 0x040 = has XW0 vertex

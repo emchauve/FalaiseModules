@@ -11,10 +11,10 @@
 #include <falaise/snemo/datamodels/line_trajectory_pattern.h>
 #include <falaise/snemo/datamodels/particle_track_data.h>
 #include <falaise/snemo/datamodels/particle_track.h>
+#include <falaise/snemo/datamodels/polyline_trajectory_pattern.h>
 #include <falaise/snemo/datamodels/precalibrated_calorimeter_hit.h>
 #include <falaise/snemo/datamodels/precalibrated_data.h>
 #include <falaise/snemo/datamodels/tracker_cluster.h>
-#include <falaise/snemo/datamodels/tracker_trajectory.h>
 #include <falaise/snemo/datamodels/tracker_trajectory.h>
 #include <falaise/snemo/datamodels/vertex_utils.h>
 
@@ -224,10 +224,10 @@ dpp::chain_module::process_status bi207_selection_module::process(datatools::thi
 
   for (const datatools::handle<snemo::datamodel::particle_track> & particle : PTD->particles()) {
 
-    // keep only line pattern trajectory
-    const snemo::datamodel::tracker_trajectory & particle_trajectory = particle->get_trajectory();
-    if (particle_trajectory.get_pattern().get_pattern_id() != snemo::datamodel::line_trajectory_pattern::pattern_id())
-      continue;
+    // // keep only line pattern trajectory
+    // const snemo::datamodel::tracker_trajectory & particle_trajectory = particle->get_trajectory();
+    // if (particle_trajectory.get_pattern().get_pattern_id() != snemo::datamodel::line_trajectory_pattern::pattern_id())
+    //   continue;
 
     // search/retrieve source + calorimeter vertex
     bool has_source_vertex = false;
@@ -246,20 +246,20 @@ dpp::chain_module::process_status bi207_selection_module::process(datatools::thi
 	const geomtools::vector_3d & vertex_position = vertex->get_spot().get_position();
 	for (int xyz=0; xyz<3; xyz++)
 	  source_vtx[xyz] = vertex_position[xyz];
-	if (has_source_vertex)
-	  DT_LOG_WARNING(get_logging_priority(), _current_event_id_ << " multiple vertex on source");
+	// if (has_source_vertex)
+	//   DT_LOG_WARNING(get_logging_priority(), _current_event_id_ << " multiple vertex on source");
 	has_source_vertex = true;
       }
 
       else if (vertex->is_on_main_calorimeter()) {
-	if (has_mw_calo_vertex)
-	  DT_LOG_WARNING(get_logging_priority(), _current_event_id_ << " multiple vertex on MW");
+	// if (has_mw_calo_vertex)
+	//   DT_LOG_WARNING(get_logging_priority(), _current_event_id_ << " multiple vertex on MW");
 	has_calo_vertex = has_mw_calo_vertex = true;
       }
 
       else if (vertex->is_on_x_calorimeter()) {
-	if (has_xw_calo_vertex)
-	  DT_LOG_WARNING(get_logging_priority(), _current_event_id_ << " multiple vertex on XW");
+	// if (has_xw_calo_vertex)
+	//   DT_LOG_WARNING(get_logging_priority(), _current_event_id_ << " multiple vertex on XW");
 	has_calo_vertex = has_xw_calo_vertex = true;
       }
 
@@ -319,7 +319,7 @@ dpp::chain_module::process_status bi207_selection_module::process(datatools::thi
 	this->fill_bi207_electron_data(existing_electron, particle, source_id);
       }
 
-      // flag electron track with "multiple ttd"
+      // flag electron track as multiple ttd solution
       existing_electron.track.flag |= (1 << 2);
 
     } else { // no bi207_electron found with same cluster id
@@ -575,9 +575,11 @@ void bi207_selection_module::fill_bi207_electron_data(bi207_electron_data & bi20
 
   bi207_electron.track.flag = 0;
 
+  // flag electron track side
   if (bi207_electron_side > 0)
     bi207_electron.track.flag |= (1 << 0);
 
+  // flag electron track as delayed
   if (particle->get_trajectory().get_cluster().is_delayed())
     bi207_electron.track.flag |= (1 << 1);
 
@@ -589,8 +591,9 @@ void bi207_selection_module::fill_bi207_electron_data(bi207_electron_data & bi20
       bi207_electron.track.nb_cells_withz++;
   }
 
-  const geomtools::vector_3d & first_point = particle->get_trajectory().get_pattern().get_first();
-  const geomtools::vector_3d & last_point = particle->get_trajectory().get_pattern().get_last();
+  const snemo::datamodel::base_trajectory_pattern & trajectory_pattern = particle->get_trajectory().get_pattern();
+  const geomtools::vector_3d & first_point = trajectory_pattern.get_first();
+  const geomtools::vector_3d & last_point = trajectory_pattern.get_last();
 
   if (std::fabs(first_point[0]) < std::fabs(last_point[0])) {
     for (int xyz=0; xyz<3; xyz++) {
@@ -614,15 +617,15 @@ void bi207_selection_module::fill_bi207_electron_data(bi207_electron_data & bi20
 
     else if (vertex->is_on_main_calorimeter()) {
       calo_vertex = vertex->get_spot().get_position();
-      bi207_electron.track.flag |= (1 << 5);
+      bi207_electron.track.flag |= (1 << 5); // MW flag
     }
 
     else if (vertex->is_on_x_calorimeter()) {
       calo_vertex = vertex->get_spot().get_position();
-      if (calo_vertex[1] < 0) // XW0
-	bi207_electron.track.flag |= (1 << 6);
-      else // XW1
-	bi207_electron.track.flag |= (1 << 7);
+      if (calo_vertex[1] < 0)
+	bi207_electron.track.flag |= (1 << 6); // XW0 flag
+      else
+	bi207_electron.track.flag |= (1 << 7); // XW1 flag
     }
 
   } // for (vertex)
@@ -640,11 +643,39 @@ void bi207_selection_module::fill_bi207_electron_data(bi207_electron_data & bi20
   source_vtx_dr2 += std::pow(bi207_electron.track.source_vtx_dy/_bi207_position_dy_, 2);
   source_vtx_dr2 += std::pow(bi207_electron.track.source_vtx_dz/_bi207_position_dz_, 2);
 
+  // flag electron track from bi207 source
   if (source_vtx_dr2 < 1)
     bi207_electron.track.flag |= (1 << 4);
 
   const geomtools::vector_3d & track_vector = calo_vertex - source_vertex;
-  bi207_electron.track.length = track_vector.mag();
+
+  const std::string & pattern_id = trajectory_pattern.get_pattern_id();
+
+  if (pattern_id == snemo::datamodel::line_trajectory_pattern::pattern_id()) {
+
+    bi207_electron.track.length = track_vector.mag();
+
+  } else if (pattern_id == snemo::datamodel::polyline_trajectory_pattern::pattern_id()) {
+
+    const snemo::datamodel::polyline_trajectory_pattern & polyline_pattern =
+      dynamic_cast<const snemo::datamodel::polyline_trajectory_pattern &> (trajectory_pattern);
+
+    const auto & track_path = polyline_pattern.get_path();
+    bi207_electron.track.length += track_path.get_length();
+
+    if (std::fabs(first_point[0]) < std::fabs(last_point[0])) {
+      // order of points following source -> calorimeter
+      bi207_electron.track.length += (first_point - source_vertex).mag();
+      bi207_electron.track.length += (last_point - calo_vertex).mag();
+    } else {
+      // order of points following calorimeter -> source
+      bi207_electron.track.length += (last_point - source_vertex).mag();
+      bi207_electron.track.length += (first_point - calo_vertex).mag();
+    }
+
+    // flag electron track with kink(s)
+    bi207_electron.track.flag |= (1 << 3);
+  }
 
   bi207_electron.track.theta = 90 - track_vector.theta()/CLHEP::degree;
   bi207_electron.track.phi = track_vector.phi()/CLHEP::degree;
@@ -662,9 +693,11 @@ void bi207_selection_module::fill_bi207_electron_data(bi207_electron_data & bi20
 
   bi207_electron.track.cluster_time = particle->get_trajectory().get_cluster().get_cluster_time();
 
+  // flag electron track with neighbor calo hit (side)
   if (_nb_calo_neighbor_side_hits_[bi207_electron.track.cd_id])
     bi207_electron.track.flag |= (1 << 8);
 
+  // flag electron track with neighbor calo hit (corner)
   if (_nb_calo_neighbor_corner_hits_[bi207_electron.track.cd_id])
     bi207_electron.track.flag |= (1 << 9);
 
