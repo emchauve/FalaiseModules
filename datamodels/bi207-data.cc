@@ -15,9 +15,12 @@ struct bi207_electron_track_data
   uint16_t nb_cells;
   uint16_t nb_cells_withz;
 
-  float src_vtx[2];
-  float delta_src_vtx[2];
-  float calo_vtx[2];
+  float first_vtx[3];
+  float source_vtx[3];
+  float source_vtx_dy;
+  float source_vtx_dz;
+  float last_vtx[3];
+  float calo_vtx[3];
 
   float length;
   float theta;
@@ -67,24 +70,19 @@ struct bi207_gamma_data
 
 struct bi207_event_data
 {
+  uint32_t run;
+  uint32_t event;
+
   uint8_t source_id;
   uint8_t source_column;
   uint8_t source_row;
   uint8_t flag;
 
+  // double time;
+
   std::vector<bi207_electron_data> electrons;
   std::vector<bi207_gamma_data> gammas;
 
-  double time;
-};
-
-
-struct bi207_data
-{
-  uint32_t run;
-  uint32_t event;
-
-  std::vector<bi207_event_data> bi207;
 };
 
 // bi207.electrons

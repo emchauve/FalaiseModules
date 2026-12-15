@@ -22,6 +22,9 @@
 #include <cstdio>
 #include <cmath>
 #include <fstream>
+#include <sstream>
+#include <string>
+#include <vector>
 
 #include "TFile.h"
 #include "TTree.h"
@@ -63,7 +66,9 @@ private:
   // ROOT output
   TFile *_output_file_;
   TTree *_output_tree_;
-  bi207_data _bi207_data_;
+
+  bi207_event_data _bi207_event_;
+  std::vector<bi207_event_data> _bi207_events_;
 
   // Processing variables
   datatools::event_id _current_event_id_;
@@ -169,7 +174,7 @@ void bi207_selection_module::initialize(const datatools::properties & config,
   // prepare ROOT output file/tree
   _output_file_ = new TFile(_output_filename_.c_str(), "RECREATE");
   _output_tree_ = new TTree("bi207_tree", "");
-  _output_tree_->Branch("bi207", &_bi207_data_);
+  _output_tree_->Branch("bi207", &_bi207_event_);
   gROOT->cd();
 
   this->_set_initialized(true);
@@ -189,9 +194,7 @@ dpp::chain_module::process_status bi207_selection_module::process(datatools::thi
 
   DT_LOG_DEBUG(get_logging_priority(), _current_event_id_);
 
-  _bi207_data_.run = EH.get_id().get_run_number();
-  _bi207_data_.event = EH.get_id().get_event_number();
-  _bi207_data_.bi207.clear();
+  _bi207_events_.clear();
 
   // prepare 
   // std::vector<>;
@@ -215,10 +218,7 @@ dpp::chain_module::process_status bi207_selection_module::process(datatools::thi
     bool has_calo_vertex = false;
     bool has_mw_calo_vertex = false;
     bool has_xw_calo_vertex = false;
-
     float source_vtx[3];
-    // float mw_calo_vtx[3];
-    // float xw_calo_vtx[3];
 
     datatools::handle<snemo::datamodel::calibrated_calorimeter_hit> mw_calo_hit;
     datatools::handle<snemo::datamodel::calibrated_calorimeter_hit> xw_calo_hit;
@@ -230,51 +230,24 @@ dpp::chain_module::process_status bi207_selection_module::process(datatools::thi
 	const geomtools::vector_3d & vertex_position = vertex->get_spot().get_position();
 	for (int xyz=0; xyz<3; xyz++)
 	  source_vtx[xyz] = vertex_position[xyz];
-	if (has_source_vertex) std::cout << _current_event_id_ << " multiple vertex on source ?!?" << std::endl;
+	if (has_source_vertex)
+	  DT_LOG_WARNING(get_logging_priority(), _current_event_id_ << " multiple vertex on source");
 	has_source_vertex = true;
       }
 
       else if (vertex->is_on_main_calorimeter()) {
-	// const geomtools::vector_3d & vertex_position = vertex->get_spot().get_position();
-	// for (int xyz=0; xyz<3; xyz++)
-	//   mw_calo_vtx[xyz] = vertex_position[xyz] / CLHEP::m;
-	if (has_mw_calo_vertex) std::cout << _current_event_id_ << " multiple vertex on MW ?!?" << std::endl;
+	if (has_mw_calo_vertex)
+	  DT_LOG_WARNING(get_logging_priority(), _current_event_id_ << " multiple vertex on MW");
 	has_calo_vertex = has_mw_calo_vertex = true;
       }
 
       else if (vertex->is_on_x_calorimeter()) {
-	// const geomtools::vector_3d & vertex_position = vertex->get_spot().get_position();
-	// for (int xyz=0; xyz<3; xyz++)
-	//   xw_calo_vtx[xyz] = vertex_position[xyz] / CLHEP::m;
-	if (has_xw_calo_vertex) std::cout << _current_event_id_ << " multiple vertex on XW ?!?" << std::endl;
+	if (has_xw_calo_vertex)
+	  DT_LOG_WARNING(get_logging_priority(), _current_event_id_ << " multiple vertex on XW");
 	has_calo_vertex = has_xw_calo_vertex = true;
       }
 
     } // for (vertex)
-
-    // // search for associated calorimeter vertex
-    // for (const snemo::datamodel::calo_vertex_association_type & calo_vertex_association : particle->get_calo_vertex_associations()) {
-
-    //   const datatools::handle<snemo::datamodel::vertex> vertex = calo_vertex_association.vertex;
-    //   // const geomtools::vector_3d & vertex_position = vertex->get_spot().get_position();
-
-    //   if (vertex->is_on_main_calorimeter()) {
-    // 	// for (int xyz=0; xyz<3; xyz++)
-    // 	//   mw_calo_vtx[xyz] = vertex_position[xyz] / CLHEP::m;
-    // 	if (has_mw_calo_vertex) std::cout << _current_event_id_ << " multiple vertex on MW ?!?" << std::endl;
-    // 	has_calo_vertex = has_mw_calo_vertex = true;
-    // 	calo_hit = mw_calo_hit = calo_vertex_association.hit;
-    //   }
-
-    //   if (vertex->is_on_x_calorimeter()) {
-    // 	// for (int xyz=0; xyz<3; xyz++)
-    // 	//   xw_calo_vtx[xyz] = vertex_position[xyz] / CLHEP::m;
-    // 	if (has_xw_calo_vertex) std::cout << _current_event_id_ << " multiple vertex on XW ?!?" << std::endl;
-    // 	has_calo_vertex = has_xw_calo_vertex = true;
-    // 	calo_hit = xw_calo_hit = calo_vertex_association.hit;
-    //   }
-
-    // } // for (calo_vertex_association)
 
     // skip track without calo vertex
     if (!has_calo_vertex)
@@ -284,37 +257,17 @@ dpp::chain_module::process_status bi207_selection_module::process(datatools::thi
     if (particle->get_associated_calorimeter_hits().size() == 0)
       continue;
 
-    // 
-    if (particle->get_associated_calorimeter_hits().size() > 1) {
+    // skip track with multiple associated calo hits (MW-XW tracks)
+    if (particle->get_associated_calorimeter_hits().size() > 1)
       continue;
-      // // skip MW-XW tracks
-      // if (has_mw_calo_vertex && has_xw_calo_vertex) {
-      // 	std::cout << _current_event_id_ << " MW-XW track" << std::endl;
-      // 	continue;
-      // } else {
-      // 	std::cout << _current_event_id_ << " track with multiple associated calo hit" << std::endl;
-      // 	continue;
-      // }
-    }
 
     // skip track without source vertex
     if (!has_source_vertex)
       continue;
 
-    // flag source vertex
-
-
-    // datatools::handle<snemo::datamodel::calibrated_calorimeter_hit> calo_hit;
-    const auto & calo_hit = particle->get_associated_calorimeter_hits().front();
-
-    const int ptd_id = particle->get_hit_id();
     const int tcd_id = particle->get_trajectory().get_cluster().get_cluster_id();
-    const int cd_id = calo_hit->get_hit_id();
-    // const int pcd_id = calo_hit->get_hit_id();
 
-    DT_LOG_DEBUG(get_logging_priority(), _current_event_id_ << " particle #" << ptd_id << " cluster #" << tcd_id << " calo #" << cd_id);
-
-    // look for existing bi207_electron with identical cluster id
+    // look for existing bi207_electron with identical cluster id tcd_id
     size_t bi207_event_index = 0, bi207_electron_index = 0;
     bool bi207_electron_found = this->find_bi207_electron_with_tcd_id(tcd_id, bi207_event_index, bi207_electron_index);
 
@@ -323,67 +276,70 @@ dpp::chain_module::process_status bi207_selection_module::process(datatools::thi
       // if another electron was found with same cluster id: compare their vertex
       // from source foil and keep the one with the closest vertex to a bi207 source
 
-      bi207_event_data & existing_event = _bi207_data_.bi207[bi207_event_index];
+      bi207_event_data & existing_event = _bi207_events_[bi207_event_index];
       bi207_electron_data & existing_electron = existing_event.electrons[bi207_electron_index];
 
       const int source_id = bi207_selection_module::find_closest_bi207_source(source_vtx[1], source_vtx[2]);
 
-      if (source_id != existing_event.source_id) {
-	DT_LOG_ERROR(get_logging_priority(), _current_event_id_
-		     << "source_id != existing_event.source_id (this should not happend)")
-      }
+      const float source_vtx_dy = source_vtx[1] - _bi207_source_position_y_[source_id];
+      const float source_vtx_dz = source_vtx[2] - _bi207_source_position_z_[source_id];
+      const double deltar_source = std::sqrt(std::pow(source_vtx_dy,2) + std::pow(source_vtx_dz,2));
 
-      const double deltar_source = std::sqrt(std::pow(source_vtx[0]-_bi207_source_position_y_[source_id],2)
-					     + std::pow(source_vtx[0]-_bi207_source_position_y_[source_id],2));
-
-      const double bi207_electron_deltar_source = std::sqrt(std::pow(existing_electron.track.delta_src_vtx[0],2)
-							    + std::pow(existing_electron.track.delta_src_vtx[1],2));
+      const double bi207_electron_deltar_source = std::sqrt(std::pow(existing_electron.track.source_vtx_dy,2)
+							    + std::pow(existing_electron.track.source_vtx_dz,2));
 
       if (deltar_source < bi207_electron_deltar_source) {
 
-	std::cout << _current_event_id_ << " better vertex" << std::endl;
-	// std::cout << _current_event_id_ << " particle #" << ptd_id << " cluster #" << tcd_id << " calo #" << ptd_id << std::endl;
+	if (source_id != existing_event.source_id) {
+	  // this case is hapenning for track with left/right ambiguity giving a vertex
+	  // ~ half way between two columns of bi207 sources ! the source parameters will
+	  // be therefore updated (even if these events are not really bi207 decays..)
+	  existing_event.source_id = source_id;
+	  existing_event.source_column = source_id / 7;
+	  existing_event.source_row = source_id % 7;
+	}
 
 	// override existing electron data
 	this->fill_bi207_electron_data(existing_electron, particle);
-
-      } else {
-
-	std::cout << _current_event_id_ << " not better vertex" << std::endl;
+	existing_electron.track.source_vtx_dy = existing_electron.track.source_vtx[1] - _bi207_source_position_y_[source_id];
+	existing_electron.track.source_vtx_dz = existing_electron.track.source_vtx[2] - _bi207_source_position_z_[source_id];
 
       }
 
-    } else {
+    } else { // no bi207_electron found with same cluster id
 
-      // look for existing bi207_electron with similar source vertex (same bi207 source)
-
+      // look for existing bi207_electron with vertex from same bi207 source
       const int source_id = bi207_selection_module::find_closest_bi207_source(source_vtx[1], source_vtx[2]);
       bi207_electron_found = this->find_bi207_event_with_source_id(source_id, bi207_event_index);
 
       if (bi207_electron_found) {
 
-	bi207_event_data & existing_event = _bi207_data_.bi207[bi207_event_index];
+	bi207_event_data & existing_event = _bi207_events_[bi207_event_index];
 
 	// create a new bi207_electron instance
 	existing_event.electrons.push_back(bi207_electron_data());
-	this->fill_bi207_electron_data(existing_event.electrons.back(), particle);
+	bi207_electron_data & new_bi207_electron = existing_event.electrons.back();
+	this->fill_bi207_electron_data(new_bi207_electron, particle);
+	new_bi207_electron.track.source_vtx_dy = new_bi207_electron.track.source_vtx[1] - _bi207_source_position_y_[source_id];
+	new_bi207_electron.track.source_vtx_dz = new_bi207_electron.track.source_vtx[2] - _bi207_source_position_z_[source_id];
 
       } else {
 
-	// std::cout << _current_event_id_ << " particle #" << ptd_id << " cluster #" << tcd_id << " calo #" << ptd_id << " => NEW ELECTRON FROM NEW SOURCE" << std::endl;
-
 	// create a new bi207_event instance
-	_bi207_data_.bi207.push_back(bi207_event_data());
-	bi207_event_data & new_bi207_event = _bi207_data_.bi207.back();
-
+	_bi207_events_.push_back(bi207_event_data());
+	bi207_event_data & new_bi207_event = _bi207_events_.back();
+	new_bi207_event.run = EH.get_id().get_run_number();
+	new_bi207_event.event = EH.get_id().get_event_number();
 	new_bi207_event.source_id = source_id;
 	new_bi207_event.source_column = source_id / 7;
 	new_bi207_event.source_row = source_id % 7;
-	// new_bi207_event.flag = 0;
 
 	// create a new bi207_electron instance
 	new_bi207_event.electrons.push_back(bi207_electron_data());
-	this->fill_bi207_electron_data(new_bi207_event.electrons.back(), particle);
+	bi207_electron_data & new_bi207_electron = new_bi207_event.electrons.back();
+	this->fill_bi207_electron_data(new_bi207_electron, particle);
+	new_bi207_electron.track.source_vtx_dy = new_bi207_electron.track.source_vtx[1] - _bi207_source_position_y_[source_id];
+	new_bi207_electron.track.source_vtx_dz = new_bi207_electron.track.source_vtx[2] - _bi207_source_position_z_[source_id];
 
       }
 
@@ -391,14 +347,11 @@ dpp::chain_module::process_status bi207_selection_module::process(datatools::thi
 
   } // for (particle)
 
-
-  // DT_LOG_NOTICE(get_logging_priority(), _current_event_id_ << " with " << _bi207_data_.bi207.size() << " bi207 decay(s)");
-
-  // if (_bi207_data_.bi207.size() > 1)
-  //   DT_LOG_WARNING(get_logging_priority(), _current_event_id_ << " with " << _bi207_data_.bi207.size() << " bi207 decay(s)");
-
   // fill output tree
-  _output_tree_->Fill();
+  for (const bi207_event_data & bi207_event : _bi207_events_) {
+    _bi207_event_ = bi207_event;
+    _output_tree_->Fill();
+  }
 
   return dpp::base_module::PROCESS_SUCCESS;
 }
@@ -439,11 +392,11 @@ int bi207_selection_module::find_closest_bi207_source(float vertex_y, float vert
 
 bool bi207_selection_module::find_bi207_electron_with_tcd_id(int tcd_id, size_t & bi207_index, size_t & electron_index)
 {
-  const size_t nb_bi207 = _bi207_data_.bi207.size();
+  const size_t nb_bi207 = _bi207_events_.size();
 
   for (bi207_index=0; bi207_index<nb_bi207; bi207_index++) {
     
-      const bi207_event_data & bi207 = _bi207_data_.bi207[bi207_index];
+      const bi207_event_data & bi207 = _bi207_events_[bi207_index];
       const size_t nb_electrons = bi207.electrons.size();
 
       for (electron_index=0; electron_index<nb_electrons; electron_index++) {
@@ -462,11 +415,11 @@ bool bi207_selection_module::find_bi207_electron_with_tcd_id(int tcd_id, size_t 
 
 bool bi207_selection_module::find_bi207_event_with_source_id(int source_id, size_t & bi207_index)
 {
-  const size_t nb_bi207 = _bi207_data_.bi207.size();
+  const size_t nb_bi207 = _bi207_events_.size();
 
   for (bi207_index=0; bi207_index<nb_bi207; bi207_index++) {
     
-      const bi207_event_data & bi207 = _bi207_data_.bi207[bi207_index];
+      const bi207_event_data & bi207 = _bi207_events_[bi207_index];
 
       if (bi207.source_id == source_id)
 	return true;
@@ -512,29 +465,41 @@ void bi207_selection_module::fill_bi207_electron_data(bi207_electron_data & bi20
       bi207_electron.track.nb_cells_withz++;
   }
 
+  const geomtools::vector_3d & first_point = particle->get_trajectory().get_pattern().get_first();
+  const geomtools::vector_3d & last_point = particle->get_trajectory().get_pattern().get_last();
+
+  if (std::fabs(first_point[0]) < std::fabs(last_point[0])) {
+    for (int xyz=0; xyz<3; xyz++) {
+      bi207_electron.track.first_vtx[xyz] = first_point[xyz];
+      bi207_electron.track.last_vtx[xyz] = last_point[xyz];
+    }
+  } else {
+    for (int xyz=0; xyz<3; xyz++) {
+      bi207_electron.track.first_vtx[xyz] = last_point[xyz];
+      bi207_electron.track.last_vtx[xyz] = first_point[xyz];
+    }
+  }
+
   geomtools::vector_3d source_vertex;
   geomtools::vector_3d calo_vertex;
 
   for (const datatools::handle<snemo::datamodel::vertex> & vertex : particle->get_vertices()) {
 
-    if (vertex->is_on_reference_source_plane()) {
+    if (vertex->is_on_reference_source_plane())
       source_vertex = vertex->get_spot().get_position();
-      bi207_electron.track.src_vtx[0] = source_vertex[1];
-      bi207_electron.track.src_vtx[1] = source_vertex[2];
 
-    } else if (vertex->is_on_main_calorimeter()) {
+    else if (vertex->is_on_main_calorimeter())
       calo_vertex = vertex->get_spot().get_position();
-      bi207_electron.track.calo_vtx[0] = calo_vertex[1];
-      bi207_electron.track.calo_vtx[1] = calo_vertex[2];
 
-    } else if (vertex->is_on_x_calorimeter()) {
+    else if (vertex->is_on_x_calorimeter())
       calo_vertex = vertex->get_spot().get_position();
-      bi207_electron.track.calo_vtx[0] = calo_vertex[0];
-      bi207_electron.track.calo_vtx[1] = calo_vertex[2];
-    }
 
   } // for (vertex)
 
+  for (int xyz=0; xyz<3; xyz++) {
+    bi207_electron.track.source_vtx[xyz] = source_vertex[xyz];
+    bi207_electron.track.calo_vtx[xyz] = calo_vertex[xyz];
+  }
 
   const geomtools::vector_3d & track_vector = calo_vertex - source_vertex;
   bi207_electron.track.length = track_vector.mag();

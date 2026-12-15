@@ -1,0 +1,15 @@
+#@description pipeline using TTD residual module
+#@key_label  "name"
+#@meta_label "type"
+
+[name="flreconstruct" type="flreconstruct::section"]
+moduloEvents : integer = 1000
+
+[name="flreconstruct.plugins" type="flreconstruct::section"]
+plugins : string[1] = "FalaiseModules"
+FalaiseModules.directory : string = "@PROJECT_BINARY_DIR@"
+
+[name="pipeline" type="bi207_selection_module"]
+logging.priority : string = "warning"
+bi207_position_database : string = "bi207-source-position-mathis.txt"
+output_filename : string = "bi207.root"

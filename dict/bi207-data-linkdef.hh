@@ -16,5 +16,3 @@
 
 #pragma link C++ class bi207_event_data+;
 #pragma link C++ class std::vector<bi207_event_data>+;
-
-#pragma link C++ class bi207_data+;
