@@ -5,6 +5,7 @@
 
 #include <falaise/snemo/datamodels/event_header.h>
 #include <falaise/snemo/datamodels/geomid_utils.h>
+#include <falaise/snemo/datamodels/calibrated_data.h>
 #include <falaise/snemo/datamodels/calibrated_calorimeter_hit.h>
 #include <falaise/snemo/datamodels/geomid_utils.h>
 #include <falaise/snemo/datamodels/line_trajectory_pattern.h>
@@ -48,10 +49,11 @@ public:
 
   void finalize();
 
+  void calorimeter_hits_neighbor_flagging();
+
   int  find_closest_bi207_source(float, float);
   bool find_bi207_electron_with_tcd_id(int, size_t & , size_t &);
   bool find_bi207_event_with_source_id(int, size_t &);
-
   void fill_bi207_electron_data(bi207_electron_data &, const snemo::datamodel::ParticleHdl &, const int &);
 
 private:
@@ -75,7 +77,12 @@ private:
 
   // Processing variables
   datatools::event_id _current_event_id_;
-  const snemo::datamodel::precalibrated_data *pCD;
+  std::vector<int> _nb_calo_neighbor_side_hits_;
+  std::vector<int> _nb_calo_neighbor_corner_hits_;
+
+  const snemo::datamodel::precalibrated_data  *pCD;
+  const snemo::datamodel::calibrated_data     *CD;
+  const snemo::datamodel::particle_track_data *PTD;
 
   DPP_MODULE_REGISTRATION_INTERFACE(bi207_selection_module);
 };
@@ -207,12 +214,15 @@ dpp::chain_module::process_status bi207_selection_module::process(datatools::thi
   // cluster_id, bi207_electron
 
   pCD = &(event.get<snemo::datamodel::precalibrated_data>("pCD"));
+  CD  = &(event.get<snemo::datamodel::calibrated_data>("CD"));
+  PTD = &(event.get<snemo::datamodel::particle_track_data>("PTD"));
+
+  // iterate over CD bank for calo hit neighbor flagging
+  this->calorimeter_hits_neighbor_flagging();
 
   // iterate over PTD bank
 
-  const snemo::datamodel::particle_track_data & PTD = event.get<snemo::datamodel::particle_track_data>("PTD");
-
-  for (const datatools::handle<snemo::datamodel::particle_track> & particle : PTD.particles()) {
+  for (const datatools::handle<snemo::datamodel::particle_track> & particle : PTD->particles()) {
 
     // keep only line pattern trajectory
     const snemo::datamodel::tracker_trajectory & particle_trajectory = particle->get_trajectory();
@@ -259,12 +269,12 @@ dpp::chain_module::process_status bi207_selection_module::process(datatools::thi
     if (!has_calo_vertex)
       continue;
 
-    // skip track without associated calo hit
-    if (particle->get_associated_calorimeter_hits().size() == 0)
+    // skip MW-XW track
+    if (has_mw_calo_vertex && has_xw_calo_vertex)
       continue;
 
-    // skip track with multiple associated calo hits (MW-XW tracks)
-    if (particle->get_associated_calorimeter_hits().size() > 1)
+    // keep track with only 1 associated calo hit
+    if (particle->get_associated_calorimeter_hits().size() != 1)
       continue;
 
     // skip track without source vertex
@@ -367,6 +377,114 @@ void bi207_selection_module::finalize()
   this->_set_initialized(false);
 }
 
+
+void bi207_selection_module::calorimeter_hits_neighbor_flagging()
+{
+  const auto cd_calo_hits = CD->calorimeter_hits();
+
+  _nb_calo_neighbor_side_hits_.clear();
+  _nb_calo_neighbor_corner_hits_.clear();
+
+  for (const datatools::handle<snemo::datamodel::calibrated_calorimeter_hit> & cd_calo_hit_i : cd_calo_hits) {
+
+    int nb_calo_neighbor_side_hits = 0;
+    int nb_calo_neighbor_corner_hits = 0;
+
+    const geomtools::geom_id & calo_geomid_i = cd_calo_hit_i->get_geom_id();
+
+    int calo_type_i = -1;
+    int calo_side_i = -1;
+    int calo_wall_i = -1;
+    int calo_column_i = -1;
+    int calo_row_i = -1;
+
+    const int calo_om_i = snemo::datamodel::om_num(calo_geomid_i);
+
+    if (snemo::datamodel::is_main_wall_om(calo_geomid_i)) {
+      calo_type_i = 0;
+      calo_side_i = calo_geomid_i.get(1);
+      calo_column_i = calo_geomid_i.get(2);
+      calo_row_i = calo_geomid_i.get(3);
+
+    } else if (snemo::datamodel::is_xwall_om(calo_geomid_i)) {
+      calo_type_i = 1;
+      calo_side_i = calo_geomid_i.get(1);
+      calo_wall_i = calo_geomid_i.get(2);
+      calo_column_i = calo_geomid_i.get(3);
+      calo_row_i = calo_geomid_i.get(4);
+
+    } else if (snemo::datamodel::is_gveto_om(calo_geomid_i)) {
+      calo_type_i = 2;
+      calo_side_i = calo_geomid_i.get(1);
+      calo_wall_i = calo_geomid_i.get(2);
+      calo_row_i = calo_geomid_i.get(3);
+
+    } else {
+      DT_LOG_WARNING(get_logging_priority(), _current_event_id_ << " unknown OM (this should not happen)");
+      continue;
+    }
+
+
+    for (const datatools::handle<snemo::datamodel::calibrated_calorimeter_hit> & cd_calo_hit_j : cd_calo_hits) {
+
+      const geomtools::geom_id &calo_geomid_j = cd_calo_hit_j->get_geom_id();
+
+      int calo_type_j = -1;
+      int calo_side_j = -1;
+      int calo_wall_j = -1;
+      int calo_column_j = -1;
+      int calo_row_j = -1;
+
+      const int calo_om_j = snemo::datamodel::om_num(calo_geomid_j);
+
+      if (calo_om_i == calo_om_j)
+	continue;
+
+      if (snemo::datamodel::is_main_wall_om(calo_geomid_j)) {
+	calo_type_j = 0;
+	calo_side_j = calo_geomid_j.get(1);
+	calo_column_j = calo_geomid_j.get(2);
+	calo_row_j = calo_geomid_j.get(3);
+
+      } else if (snemo::datamodel::is_xwall_om(calo_geomid_j)) {
+	calo_type_j = 1;
+	calo_side_j = calo_geomid_j.get(1);
+	calo_wall_j = calo_geomid_j.get(2);
+	calo_column_j = calo_geomid_j.get(3);
+	calo_row_j = calo_geomid_j.get(4);
+
+      } else if (snemo::datamodel::is_gveto_om(calo_geomid_j)) {
+	calo_type_j = 2;
+	calo_side_j = calo_geomid_j.get(1);
+	calo_wall_j = calo_geomid_j.get(2);
+	calo_row_j = calo_geomid_j.get(3);
+
+      } else {
+	DT_LOG_WARNING(get_logging_priority(), _current_event_id_ << " unknown OM (this should not happen)");
+	continue;
+      }
+
+      if (calo_type_i != calo_type_j) continue;
+      if (calo_side_i != calo_side_j) continue;
+      if (calo_wall_i != calo_wall_j) continue;
+
+      const int calo_delta_column = std::abs(calo_column_j - calo_column_i);
+      if (calo_delta_column > 1) continue;
+
+      const int calo_delta_row = std::abs(calo_row_j - calo_row_i);
+      if (calo_delta_row > 1) continue;
+
+      if ((calo_delta_column == 0) || (calo_delta_row == 0))
+	nb_calo_neighbor_side_hits++; else nb_calo_neighbor_corner_hits++;
+
+    } // for (cd_calo_hit_j)
+
+    _nb_calo_neighbor_side_hits_.push_back(nb_calo_neighbor_side_hits);
+    _nb_calo_neighbor_corner_hits_.push_back(nb_calo_neighbor_corner_hits);
+
+  } // for (cd_calo_hit_i)
+
+}
 
 int bi207_selection_module::find_closest_bi207_source(float vertex_y, float vertex_z)
 {
@@ -543,4 +661,11 @@ void bi207_selection_module::fill_bi207_electron_data(bi207_electron_data & bi20
   bi207_electron.track.chi2ndf /= particle->get_trajectory().get_fit_infos().get_ndof();
 
   bi207_electron.track.cluster_time = particle->get_trajectory().get_cluster().get_cluster_time();
+
+  if (_nb_calo_neighbor_side_hits_[bi207_electron.track.cd_id])
+    bi207_electron.track.flag |= (1 << 8);
+
+  if (_nb_calo_neighbor_corner_hits_[bi207_electron.track.cd_id])
+    bi207_electron.track.flag |= (1 << 9);
+
 }

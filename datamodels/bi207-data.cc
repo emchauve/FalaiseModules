@@ -18,6 +18,9 @@ struct bi207_electron_track_data
   // 0x020 = has MW vertex
   // 0x040 = has XW0 vertex
   // 0x080 = has XW1 vertex
+  // 0x100 = neighbor OM (side)
+  // 0x200 = neighbor OM (corner)
+
 
   uint16_t nb_cells;
   uint16_t nb_cells_withz;
