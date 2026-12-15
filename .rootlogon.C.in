@@ -1,0 +1,3 @@
+{
+  gSystem->Load("@PROJECT_BINARY_DIR@/libFalaiseModulesDictionnary.so");
+}

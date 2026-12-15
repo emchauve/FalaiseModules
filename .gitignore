@@ -1,0 +1,11 @@
+
+pool/
+
+build*/
+
+datamodels/*.pcm
+datamodels/*.d
+datamodels/*.so
+
+*.root
+*.brio

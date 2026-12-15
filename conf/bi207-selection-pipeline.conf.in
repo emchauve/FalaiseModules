@@ -11,5 +11,5 @@ FalaiseModules.directory : string = "@PROJECT_BINARY_DIR@"
 
 [name="pipeline" type="bi207_selection_module"]
 logging.priority : string = "warning"
-bi207_position_database : string = "bi207-source-position-mathis.txt"
-output_filename : string = "bi207.root"
+bi207_position_database : string = "@PROJECT_SOURCE_DIR@/database/bi207-source-position-mathis.txt"
+output_filename : string = "bi207-selection.root"

@@ -25,10 +25,10 @@ foreach(module_file ${module_files})
   list(APPEND module_list ${module_file})
 endforeach(module_file ${module_files})
 
-add_library(FalaiseModules SHARED
-  ${root_dictionnaries}
-  ${module_list})
+add_library(FalaiseModulesDictionnary SHARED ${root_dictionnaries})
+target_link_libraries(FalaiseModulesDictionnary ROOT::RIO)
 
+add_library(FalaiseModules SHARED ${root_dictionnaries} ${module_list})
 target_link_libraries(FalaiseModules Falaise::FalaiseModule)
 
 # automated addition of programs
@@ -48,4 +48,7 @@ foreach(configuration_file ${configuration_files})
   message(STATUS "Configuring ${configuration_stem}")
   configure_file(${configuration_file} ${configuration_stem})
 endforeach(configuration_file ${configuration_files})
+
+# .rootlogon.C generation
+configure_file("./.rootlogon.C.in" ".rootlogon.C")
 
