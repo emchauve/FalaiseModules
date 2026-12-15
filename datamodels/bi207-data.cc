@@ -1,3 +1,4 @@
+#include <array>
 #include <stdint.h>
 #include <vector>
 
@@ -11,6 +12,12 @@ struct bi207_electron_track_data
   uint16_t flag;
   // 0x001 = side
   // 0x002 = delayed
+  // 0x004 = multiple ttd
+  // 0x008
+  // 0x010 = has Bi207 vertex
+  // 0x020 = has MW vertex
+  // 0x040 = has XW0 vertex
+  // 0x080 = has XW1 vertex
 
   uint16_t nb_cells;
   uint16_t nb_cells_withz;
@@ -19,6 +26,7 @@ struct bi207_electron_track_data
   float source_vtx[3];
   float source_vtx_dy;
   float source_vtx_dz;
+  // std::vector<std::array<float,3>> kink_vtx;
   float last_vtx[3];
   float calo_vtx[3];
 
@@ -49,7 +57,6 @@ struct bi207_electron_data
   float charge;
   float energy;
   float time;
-
   double raw_time;
 
   bi207_electron_track_data track;
@@ -85,30 +92,56 @@ struct bi207_event_data
 
 };
 
-// bi207.electrons
-// bi207.electrons.om_num
-// bi207.electrons.ampliutde
-// bi207.electrons.charge
-// bi207.electrons.energy
-// bi207.electrons.time
-// bi207.electrons.track
-// bi207.electrons.track.cd_id
-// bi207.electrons.track.tcd_id
-// bi207.electrons.track.ttd_id
-// bi207.electrons.track.ptd_id
-// [...]
+
 //
-// bi207.gammas
-// bi207.gammas.om_num
-// bi207.gammas.ampliutde
-// bi207.gammas.charge
-// bi207.gammas.energy
-// bi207.gammas.time
-// bi207.gammas.track
-// bi207.gammas.track.vector[3];
-// bi207.gammas.track.length;
-// bi207.gammas.track.theta;
-// bi207.gammas.track.phi;
+// summary of branches
 //
-// bi207.time
+// run
+// event
+//
+// source_id;
+// source_column;
+// source_row;
+// flag;
+//
+// electrons
+// electrons.om_num
+// electrons.ampliutde
+// electrons.charge
+// electrons.energy
+// electrons.time
+// electrons.raw_time
+// electrons.track
+// electrons.track.cd_id
+// electrons.track.tcd_id
+// electrons.track.ttd_id
+// electrons.track.ptd_id
+// electrons.track.flag
+// electrons.track.nb_cells
+// electrons.track.nb_cells_withz
+// electrons.track.first_vtx[3]
+// electrons.track.source_vtx[3]
+// electrons.track.source_vtx_dy
+// electrons.track.source_vtx_dz
+// electrons.track.last_vtx[3]
+// electrons.track.calo_vtx[3]
+// electrons.track.length
+// electrons.track.theta
+// electrons.track.phi
+// electrons.track.chi2ndf
+// electrons.track.cluster_time
+
+// gammas
+// gammas.om_num
+// gammas.ampliutde
+// gammas.charge
+// gammas.energy
+// gammas.time
+// gammas.track
+// gammas.track.vector[3];
+// gammas.track.length;
+// gammas.track.theta;
+// gammas.track.phi;
+//
+// time
 

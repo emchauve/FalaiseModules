@@ -52,12 +52,15 @@ public:
   bool find_bi207_electron_with_tcd_id(int, size_t & , size_t &);
   bool find_bi207_event_with_source_id(int, size_t &);
 
-  void fill_bi207_electron_data(bi207_electron_data &, const snemo::datamodel::ParticleHdl &);
+  void fill_bi207_electron_data(bi207_electron_data &, const snemo::datamodel::ParticleHdl &, const int &);
 
 private:
   static const int _nb_bi207_sources_ = 42;
-  float _bi207_source_position_y_[_nb_bi207_sources_];
-  float _bi207_source_position_z_[_nb_bi207_sources_];
+  float _bi207_position_y_[_nb_bi207_sources_];
+  float _bi207_position_z_[_nb_bi207_sources_];
+
+  float _bi207_position_dy_;
+  float _bi207_position_dz_;
 
   // Module configuration
   std::string _ptd_label_;
@@ -119,8 +122,8 @@ void bi207_selection_module::initialize_source_position(std::string database_pat
 	continue;
       }
 
-      database_stream >> _bi207_source_position_y_[source_id];
-      database_stream >> _bi207_source_position_z_[source_id];
+      database_stream >> _bi207_position_y_[source_id];
+      database_stream >> _bi207_position_z_[source_id];
 
       database_entries++;
     }
@@ -142,15 +145,15 @@ void bi207_selection_module::initialize_source_position(std::string database_pat
       const int source_column = source_id / 7;
       const int source_row = source_id % 7;
 
-      _bi207_source_position_y_[source_id] = source_column_y[source_column];
-      _bi207_source_position_z_[source_id] = source_row_z[source_row];
+      _bi207_position_y_[source_id] = source_column_y[source_column];
+      _bi207_position_z_[source_id] = source_row_z[source_row];
     }
 
   }
 
   for (int source_id=0; source_id<_nb_bi207_sources_; source_id++) {
-    _bi207_source_position_y_[source_id] *= CLHEP::mm;
-    _bi207_source_position_z_[source_id] *= CLHEP::mm;
+    _bi207_position_y_[source_id] *= CLHEP::mm;
+    _bi207_position_z_[source_id] *= CLHEP::mm;
   }
 
 }
@@ -167,6 +170,9 @@ void bi207_selection_module::initialize(const datatools::properties & config,
 
   std::string bi207_position_database = fps.get<std::string>("bi207_position_database", "");
   bi207_selection_module::initialize_source_position(bi207_position_database);
+
+  _bi207_position_dy_ = fps.get<falaise::length_t>("bi207_position_dy", {150.0, "mm"})();
+  _bi207_position_dz_ = fps.get<falaise::length_t>("bi207_position_dz", {100.0, "mm"})();
 
   _output_filename_ = fps.get<std::string>("output_filename", "bi207.root");
   datatools::fetch_path_with_env(_output_filename_);
@@ -281,8 +287,8 @@ dpp::chain_module::process_status bi207_selection_module::process(datatools::thi
 
       const int source_id = bi207_selection_module::find_closest_bi207_source(source_vtx[1], source_vtx[2]);
 
-      const float source_vtx_dy = source_vtx[1] - _bi207_source_position_y_[source_id];
-      const float source_vtx_dz = source_vtx[2] - _bi207_source_position_z_[source_id];
+      const float source_vtx_dy = source_vtx[1] - _bi207_position_y_[source_id];
+      const float source_vtx_dz = source_vtx[2] - _bi207_position_z_[source_id];
       const double deltar_source = std::sqrt(std::pow(source_vtx_dy,2) + std::pow(source_vtx_dz,2));
 
       const double bi207_electron_deltar_source = std::sqrt(std::pow(existing_electron.track.source_vtx_dy,2)
@@ -300,11 +306,11 @@ dpp::chain_module::process_status bi207_selection_module::process(datatools::thi
 	}
 
 	// override existing electron data
-	this->fill_bi207_electron_data(existing_electron, particle);
-	existing_electron.track.source_vtx_dy = existing_electron.track.source_vtx[1] - _bi207_source_position_y_[source_id];
-	existing_electron.track.source_vtx_dz = existing_electron.track.source_vtx[2] - _bi207_source_position_z_[source_id];
-
+	this->fill_bi207_electron_data(existing_electron, particle, source_id);
       }
+
+      // flag electron track with "multiple ttd"
+      existing_electron.track.flag |= (1 << 2);
 
     } else { // no bi207_electron found with same cluster id
 
@@ -319,9 +325,7 @@ dpp::chain_module::process_status bi207_selection_module::process(datatools::thi
 	// create a new bi207_electron instance
 	existing_event.electrons.push_back(bi207_electron_data());
 	bi207_electron_data & new_bi207_electron = existing_event.electrons.back();
-	this->fill_bi207_electron_data(new_bi207_electron, particle);
-	new_bi207_electron.track.source_vtx_dy = new_bi207_electron.track.source_vtx[1] - _bi207_source_position_y_[source_id];
-	new_bi207_electron.track.source_vtx_dz = new_bi207_electron.track.source_vtx[2] - _bi207_source_position_z_[source_id];
+	this->fill_bi207_electron_data(new_bi207_electron, particle, source_id);
 
       } else {
 
@@ -337,9 +341,7 @@ dpp::chain_module::process_status bi207_selection_module::process(datatools::thi
 	// create a new bi207_electron instance
 	new_bi207_event.electrons.push_back(bi207_electron_data());
 	bi207_electron_data & new_bi207_electron = new_bi207_event.electrons.back();
-	this->fill_bi207_electron_data(new_bi207_electron, particle);
-	new_bi207_electron.track.source_vtx_dy = new_bi207_electron.track.source_vtx[1] - _bi207_source_position_y_[source_id];
-	new_bi207_electron.track.source_vtx_dz = new_bi207_electron.track.source_vtx[2] - _bi207_source_position_z_[source_id];
+	this->fill_bi207_electron_data(new_bi207_electron, particle, source_id);
 
       }
 
@@ -374,8 +376,8 @@ int bi207_selection_module::find_closest_bi207_source(float vertex_y, float vert
 
   for (int source_index=0; source_index<_nb_bi207_sources_; source_index++) {
 
-    const float & source_y = _bi207_source_position_y_[source_index];
-    const float & source_z = _bi207_source_position_z_[source_index];
+    const float & source_y = _bi207_position_y_[source_index];
+    const float & source_z = _bi207_position_z_[source_index];
 
     const float source_deltar2 = std::pow(vertex_y-source_y,2) + std::pow(vertex_z-source_z,2);
 
@@ -429,7 +431,9 @@ bool bi207_selection_module::find_bi207_event_with_source_id(int source_id, size
   return false;
 }
 
-void bi207_selection_module::fill_bi207_electron_data(bi207_electron_data & bi207_electron, const snemo::datamodel::ParticleHdl & particle)
+void bi207_selection_module::fill_bi207_electron_data(bi207_electron_data & bi207_electron,
+						      const snemo::datamodel::ParticleHdl & particle,
+						      const int & source_id)
 {
   const auto & cd_calo_hit = particle->get_associated_calorimeter_hits().front();
 
@@ -444,7 +448,6 @@ void bi207_selection_module::fill_bi207_electron_data(bi207_electron_data & bi20
   bi207_electron.charge = -pcd_calo_hit->get_charge()/(1E-9*CLHEP::volt*CLHEP::second);
   bi207_electron.energy = cd_calo_hit->get_energy()/CLHEP::MeV;
   bi207_electron.time = cd_calo_hit->get_time()/CLHEP::nanosecond;
-
   bi207_electron.raw_time = pcd_calo_hit->get_time()/CLHEP::second;
 
   bi207_electron.track.cd_id = cd_calo_hit->get_hit_id();
@@ -452,7 +455,10 @@ void bi207_selection_module::fill_bi207_electron_data(bi207_electron_data & bi20
   bi207_electron.track.ttd_id = particle->get_trajectory().get_id();
   bi207_electron.track.ptd_id = particle->get_track_id();
 
-  bi207_electron.track.flag = bi207_electron_side;
+  bi207_electron.track.flag = 0;
+
+  if (bi207_electron_side > 0)
+    bi207_electron.track.flag |= (1 << 0);
 
   if (particle->get_trajectory().get_cluster().is_delayed())
     bi207_electron.track.flag |= (1 << 1);
@@ -488,11 +494,18 @@ void bi207_selection_module::fill_bi207_electron_data(bi207_electron_data & bi20
     if (vertex->is_on_reference_source_plane())
       source_vertex = vertex->get_spot().get_position();
 
-    else if (vertex->is_on_main_calorimeter())
+    else if (vertex->is_on_main_calorimeter()) {
       calo_vertex = vertex->get_spot().get_position();
+      bi207_electron.track.flag |= (1 << 5);
+    }
 
-    else if (vertex->is_on_x_calorimeter())
+    else if (vertex->is_on_x_calorimeter()) {
       calo_vertex = vertex->get_spot().get_position();
+      if (calo_vertex[1] < 0) // XW0
+	bi207_electron.track.flag |= (1 << 6);
+      else // XW1
+	bi207_electron.track.flag |= (1 << 7);
+    }
 
   } // for (vertex)
 
@@ -500,6 +513,17 @@ void bi207_selection_module::fill_bi207_electron_data(bi207_electron_data & bi20
     bi207_electron.track.source_vtx[xyz] = source_vertex[xyz];
     bi207_electron.track.calo_vtx[xyz] = calo_vertex[xyz];
   }
+
+  // compute source distance residual
+  bi207_electron.track.source_vtx_dy = bi207_electron.track.source_vtx[1] - _bi207_position_y_[source_id];
+  bi207_electron.track.source_vtx_dz = bi207_electron.track.source_vtx[2] - _bi207_position_z_[source_id];
+
+  float source_vtx_dr2 = 0;
+  source_vtx_dr2 += std::pow(bi207_electron.track.source_vtx_dy/_bi207_position_dy_, 2);
+  source_vtx_dr2 += std::pow(bi207_electron.track.source_vtx_dz/_bi207_position_dz_, 2);
+
+  if (source_vtx_dr2 < 1)
+    bi207_electron.track.flag |= (1 << 4);
 
   const geomtools::vector_3d & track_vector = calo_vertex - source_vertex;
   bi207_electron.track.length = track_vector.mag();

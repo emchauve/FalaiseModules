@@ -10,6 +10,11 @@ plugins : string[1] = "FalaiseModules"
 FalaiseModules.directory : string = "@PROJECT_BINARY_DIR@"
 
 [name="pipeline" type="bi207_selection_module"]
+
 logging.priority : string = "warning"
+
 bi207_position_database : string = "@PROJECT_SOURCE_DIR@/database/bi207-source-position-mathis.txt"
+bi207_position_dy : real as length = 150 mm
+bi207_position_dz : real as length = 100 mm
+
 output_filename : string = "bi207-selection.root"
