@@ -29,6 +29,7 @@
 
 #include "TFile.h"
 #include "TH1F.h"
+#include "TH2F.h"
 #include "TTree.h"
 #include "TROOT.h"
 
@@ -61,6 +62,8 @@ public:
   bool find_bi207_electron_intime(const double , size_t &, size_t &);
   void fill_bi207_gamma_data(bi207_gamma_data &, const snemo::datamodel::CalorimeterHitHdl &);
 
+  double distance_between_particles(const snemo::datamodel::ParticleHdl &, const snemo::datamodel::ParticleHdl &);
+
 private:
   static const int _nb_bi207_sources_ = 42;
   float _bi207_position_y_[_nb_bi207_sources_];
@@ -72,9 +75,9 @@ private:
   float _bi207_position_dz_;
   double _deltat_neighbor_calo_max_;
   double _deltat_electron_electron_max_;
-  double _deltat_gamma_electron_max_;
   double _deltat_cluster_electron_min_;
   double _deltat_cluster_electron_max_;
+  double _deltat_gamma_electron_max_;
   bool _keep_only_bi207_candidates_;
   std::string _output_filename_;
 
@@ -83,8 +86,9 @@ private:
   TTree *_output_tree_;
   TH1F  *_deltat_neighbor_calo_;
   TH1F  *_deltat_electron_electron_;
+  TH2F  *_deltart_particle_electron_;
+  TH2F  *_deltart_cluster_electron_;
   TH1F  *_deltat_gamma_electron_;
-  TH1F  *_deltat_cluster_electron_;
 
   bi207_event_data _bi207_event_;
   std::vector<bi207_event_data> _bi207_events_;
@@ -93,7 +97,7 @@ private:
   datatools::event_id _current_event_id_;
   std::vector<int> _nb_calo_neighbor_side_hits_;
   std::vector<int> _nb_calo_neighbor_corner_hits_;
-  std::vector<int> _nb_calo_association_;
+  std::vector<int> _nb_tracks_associated_to_calo_cd_id_;
 
   const snemo::datamodel::precalibrated_data  *pCD;
   const snemo::datamodel::calibrated_data     *CD;
@@ -198,9 +202,9 @@ void bi207_selection_module::initialize(const datatools::properties & config,
 
   _deltat_neighbor_calo_max_     = fps.get<falaise::time_t>("deltat_neighbor_calo_max", {25.0, "ns"})();
   _deltat_electron_electron_max_ = fps.get<falaise::time_t>("deltat_electron_electron_max", {25.0, "ns"})();
+  _deltat_cluster_electron_min_  = fps.get<falaise::time_t>("deltat_cluster_electron_min", {-0.1, "us"})();
+  _deltat_cluster_electron_max_  = fps.get<falaise::time_t>("deltat_cluster_electron_max", {4.0, "us"})();
   _deltat_gamma_electron_max_    = fps.get<falaise::time_t>("deltat_gamma_electron_max", {25.0, "ns"})();
-  _deltat_cluster_electron_min_  = fps.get<falaise::time_t>("deltat_gamma_electron_max", {-0.1, "us"})();
-  _deltat_cluster_electron_max_  = fps.get<falaise::time_t>("deltat_gamma_electron_max", {4.0, "us"})();
 
   _keep_only_bi207_candidates_ = fps.get<bool>("keep_only_bi207_candidates", false);
 
@@ -213,10 +217,11 @@ void bi207_selection_module::initialize(const datatools::properties & config,
   _output_tree_ = new TTree("bi207_tree", "");
   _output_tree_->Branch("bi207", &_bi207_event_);
 
-  _deltat_neighbor_calo_     = new TH1F ("deltat_neighbor_calo", ";#DeltaT (ns);", 1000, 0, 100);
-  _deltat_electron_electron_ = new TH1F ("deltat_electron_electron", ";#DeltaT (ns);", 1000, 0, 100);
-  _deltat_gamma_electron_    = new TH1F ("deltat_gamma_electron", ";#DeltaT (ns);", 1000, -100, 100);
-  _deltat_cluster_electron_  = new TH1F ("deltat_cluster_electron", ";#DeltaT (us);", 600, -10, 20);
+  _deltat_neighbor_calo_       = new TH1F ("deltat_neighbor_calo", ";#DeltaT (ns);", 1000, 0, 100);
+  _deltat_electron_electron_   = new TH1F ("deltat_electron_electron", ";#DeltaT (ns);", 1000, 0, 100);
+  _deltart_particle_electron_  = new TH2F ("deltart_particle_electron", ";#DeltaT (ns);#DeltaR (mm)", 500, 0, 100, 500, -0, 5000);
+  _deltart_cluster_electron_   = new TH2F ("deltart_cluster_electron", ";#DeltaT (us);#DeltaR (mm)", 600, -10, 20, 500, -0, 5000);
+  _deltat_gamma_electron_      = new TH1F ("deltat_gamma_electron", ";#DeltaT (ns);", 1000, -100, 100);
 
   gROOT->cd();
 
@@ -230,18 +235,8 @@ dpp::chain_module::process_status bi207_selection_module::process(datatools::thi
     return dpp::base_module::PROCESS_ERROR;
   }
 
-  //
-
   const snemo::datamodel::event_header & EH = event.get<snemo::datamodel::event_header>("EH");
-  _current_event_id_ = EH.get_id();
-
-  DT_LOG_DEBUG(get_logging_priority(), _current_event_id_);
-
-  _bi207_events_.clear();
-
-  // prepare 
-  // std::vector<>;
-  // cluster_id, bi207_electron
+  _current_event_id_ = EH.get_id(); DT_LOG_DEBUG(get_logging_priority(), _current_event_id_);
 
   pCD = &(event.get<snemo::datamodel::precalibrated_data>("pCD"));
   CD  = &(event.get<snemo::datamodel::calibrated_data>("CD"));
@@ -251,9 +246,26 @@ dpp::chain_module::process_status bi207_selection_module::process(datatools::thi
   this->calorimeter_hits_association_flagging();
   this->calorimeter_hits_neighbor_flagging();
 
+  // generate cluster time (just in case)
+  snemo::datamodel::particle_track_data PTD2 = event.grab<snemo::datamodel::particle_track_data>("PTD");
+  for (datatools::handle<snemo::datamodel::particle_track> & particle : PTD2.particles())
+    particle->get_trajectory().get_cluster().get_cluster_time();
+
+  _bi207_events_.clear();
+
   ////////////////////////////////////////////////////////////
   // Iterate over PTD particle to search for bi207_electron //
   ////////////////////////////////////////////////////////////
+
+  auto p_it = std::max_element(PTD->particles().begin(), PTD->particles().end(), [](const auto & p1, const auto & p2) {
+    return (p1->get_trajectory().get_cluster().get_cluster_id() < p2->get_trajectory().get_cluster().get_cluster_id());});
+
+  int max_tcd_id = 1;
+  if (p_it != PTD->particles().end())
+    max_tcd_id += (*p_it)->get_trajectory().get_cluster().get_cluster_id();
+
+  std::vector<bool> cluster_is_bi207_electron;
+  cluster_is_bi207_electron.assign(max_tcd_id, false);
 
   std::vector<bool> particle_is_bi207_electron;
   particle_is_bi207_electron.assign(PTD->particles().size(), false);
@@ -277,20 +289,14 @@ dpp::chain_module::process_status bi207_selection_module::process(datatools::thi
 	const geomtools::vector_3d & vertex_position = vertex->get_spot().get_position();
 	for (int xyz=0; xyz<3; xyz++)
 	  source_vtx[xyz] = vertex_position[xyz];
-	// if (has_source_vertex)
-	//   DT_LOG_WARNING(get_logging_priority(), _current_event_id_ << " multiple vertex on source");
 	has_source_vertex = true;
       }
 
       else if (vertex->is_on_main_calorimeter()) {
-	// if (has_mw_calo_vertex)
-	//   DT_LOG_WARNING(get_logging_priority(), _current_event_id_ << " multiple vertex on MW");
 	has_calo_vertex = has_mw_calo_vertex = true;
       }
 
       else if (vertex->is_on_x_calorimeter()) {
-	// if (has_xw_calo_vertex)
-	//   DT_LOG_WARNING(get_logging_priority(), _current_event_id_ << " multiple vertex on XW");
 	has_calo_vertex = has_xw_calo_vertex = true;
       }
 
@@ -319,7 +325,7 @@ dpp::chain_module::process_status bi207_selection_module::process(datatools::thi
 
     // skip if other track(s) are associated to same calo hit
     const auto & cd_calo_hit = particle->get_associated_calorimeter_hits().front();
-    if (_nb_calo_association_[cd_calo_hit->get_hit_id()] > 1)
+    if (_nb_tracks_associated_to_calo_cd_id_[cd_calo_hit->get_hit_id()] > 1)
       continue;
 
 
@@ -340,13 +346,15 @@ dpp::chain_module::process_status bi207_selection_module::process(datatools::thi
     // - it is the first bi207_electron coming from this source => new bi207_event [CASE 3]
     // - it is an extra bi207_electrom from a source with other(s) bi207_electron already found
     // For the last case, two scenario are possible :
-    // - the particle is intime with other bi207_electron => new bi207_electron for this bi207_event [CASE 2] 
+    // - the particle is intime with other bi207_electron => new bi207_electron for this bi207_event [CASE 2]
     // - the particle is NOT intime with other bi207_electron => new bi207_event (from same source!) [CASE 3]
 
-    particle_is_bi207_electron[particle->get_track_id()] = true;
+    const int tcd_id = particle->get_trajectory().get_cluster().get_cluster_id();
+    const int ptd_id = particle->get_track_id();
+    cluster_is_bi207_electron[tcd_id] = true;
+    particle_is_bi207_electron[ptd_id] = true;
 
     // look for existing bi207_electron with identical cluster id (tcd_id)
-    const int tcd_id = particle->get_trajectory().get_cluster().get_cluster_id();
     size_t bi207_event_index = 0, bi207_electron_index = 0;
 
     if (this->find_bi207_electron_with_tcd_id(tcd_id, bi207_event_index, bi207_electron_index)) {
@@ -425,48 +433,100 @@ dpp::chain_module::process_status bi207_selection_module::process(datatools::thi
 
   } // for (particle)
 
+  ///////////////////////////////////////////////////////////////////////
+  // Iterate over bi207_electron and look for possible extra particles //
+  ///////////////////////////////////////////////////////////////////////
 
-  //////////////////////////////////////////////////////////////////////
-  // Re-iterate over PTD particle to analyse non-bi207_electron track //
-  //////////////////////////////////////////////////////////////////////
+  for (bi207_event_data & bi207_event : _bi207_events_) {
 
-  if (_bi207_events_.size() > 0) {
+    for (const bi207_electron_data & bi207_electron : bi207_event.electrons) {
 
-    for (const datatools::handle<snemo::datamodel::particle_track> & particle : PTD->particles()) {
-
-      const int ptd_id = particle->get_track_id();
-
-      if (particle_is_bi207_electron[ptd_id])
-	continue;
-
-      if (particle->has_associated_calorimeter_hits()) {
-	// double deltat_particle_electron_min = std::numeric_limits<double>::max();
-	for (const auto & calo_hit : particle->get_associated_calorimeter_hits()) {
-	  for (const bi207_event_data & bi207_event : _bi207_events_) {
-	    for (const bi207_electron_data & bi207_electron : bi207_event.electrons) {
-	      const double deltat_particle_electron = calo_hit->get_time() - bi207_electron.time;
-	      // ADD SPATIAL CORRELATION
-	      if (std::fabs(deltat_particle_electron) < _deltat_electron_electron_max_)
-		DT_LOG_WARNING(get_logging_priority(), _current_event_id_ << " PTD #" << ptd_id << " intime with #" << (int)(bi207_electron.track.ptd_id));
-	    }
-	  }
-	}
-      } else {
-	const double cluster_time = particle->get_trajectory().get_cluster().get_cluster_time();
-	for (const bi207_event_data & bi207_event : _bi207_events_) {
-	  for (const bi207_electron_data & bi207_electron : bi207_event.electrons) {
-	    const double deltat_cluster_electron = cluster_time - bi207_electron.time;
-	    _deltat_cluster_electron_->Fill(deltat_cluster_electron/CLHEP::microsecond);
-	    // ADD SPATIAL CORRELATION
-	    // if ((deltat_cluster_electron > _deltat_cluster_electron_min_) && (deltat_cluster_electron < _deltat_cluster_electron_max_))
-	    //   DT_LOG_WARNING(get_logging_priority(), _current_event_id_ << " PTD #" << ptd_id << " intime with #" << (int)(bi207_electron.track.ptd_id));
-	  }
-	}
+      if (bi207_event.source_id == 0xFF) {
+	// DT_LOG_WARNING(get_logging_priority(), _current_event_id_ << " bi207_event was already rejected => stop iterating");
+	continue; // switch to next bi207_event
       }
 
-    } // for (particle)
+      // first PTD iteration on particle with associated calorimeter hit(s)
+      for (const datatools::handle<snemo::datamodel::particle_track> & particle : PTD->particles()) {
 
-  }
+	if (!particle->has_associated_calorimeter_hits())
+	  continue;
+
+	// const int ptd_id = particle->get_track_id();
+	// if (particle_is_bi207_electron[ptd_id])
+	//   continue;
+
+	const int tcd_id = particle->get_trajectory().get_cluster().get_cluster_id();
+	if (cluster_is_bi207_electron[tcd_id])
+	  continue;
+
+	double deltat_particle_electron_min = std::numeric_limits<double>::max();
+
+	for (const auto & calo_hit : particle->get_associated_calorimeter_hits()) {
+
+	  const double deltat_particle_electron = calo_hit->get_time() - bi207_electron.time;
+
+	  const auto & bi207_particle = PTD->particles()[bi207_electron.track.ptd_id];
+	  const double deltar_particle_electron = this->distance_between_particles(bi207_particle, particle);
+	  _deltart_particle_electron_->Fill(deltat_particle_electron/CLHEP::nanosecond, deltar_particle_electron/CLHEP::mm);
+
+	  if (deltat_particle_electron < deltat_particle_electron_min)
+	    deltat_particle_electron_min = deltat_particle_electron;
+
+	} // for (calo_hit)
+
+	if (std::fabs(deltat_particle_electron_min) < _deltat_electron_electron_max_) {
+	  // const int bi207_electron_ptd_id = bi207_electron.track.ptd_id;
+	  // DT_LOG_WARNING(get_logging_priority(), _current_event_id_ << " bi207_electron from PTD #" << bi207_electron_ptd_id
+	  // 		 << " rejected by PTD #" << ptd_id << " (with associated calo hit)");
+	  bi207_event.source_id = 0xFF; // invalidate the bi207_event
+	  break; // stop iterating over PTD particles
+	}
+
+      } // for (particle)
+
+
+      if (bi207_event.source_id == 0xFF)
+	continue; // switch to next bi207_event
+
+
+      // second PTD iteration on particle without associated calorimeter hit(s)
+      for (const datatools::handle<snemo::datamodel::particle_track> & particle : PTD->particles()) {
+
+	if (particle->has_associated_calorimeter_hits())
+	  continue;
+
+	const int ptd_id = particle->get_track_id();
+	if (particle_is_bi207_electron[ptd_id])
+	  continue;
+
+	const int tcd_id = particle->get_trajectory().get_cluster().get_cluster_id();
+	if (cluster_is_bi207_electron[tcd_id])
+	  continue;
+
+	const double cluster_time = particle->get_trajectory().get_cluster().get_cluster_time();
+	const double deltat_cluster_electron = cluster_time - bi207_electron.time;
+
+	const auto & bi207_particle = PTD->particles()[bi207_electron.track.ptd_id];
+	const double deltar_cluster_electron = this->distance_between_particles(bi207_particle, particle);
+
+	_deltart_cluster_electron_->Fill(deltat_cluster_electron/CLHEP::microsecond, deltar_cluster_electron/CLHEP::mm);
+
+	if ((deltat_cluster_electron > _deltat_cluster_electron_min_) &&
+	    (deltat_cluster_electron < _deltat_cluster_electron_max_)) {
+
+	  // const int bi207_electron_ptd_id = bi207_electron.track.ptd_id;
+	  // DT_LOG_WARNING(get_logging_priority(), _current_event_id_ << " bi207_electron from PTD #" << bi207_electron_ptd_id
+	  // 		 << " rejected by PTD #" << ptd_id << " (without associated calo hit)");
+
+	  bi207_event.source_id = 0xFF; // invalidate the bi207_event
+	  break;
+	}
+
+      } // for (particle)
+
+    } // for (bi207_electron)
+  } // for (bi207_event)
 
   /////////////////////////////////////////////////////////
   // Iterate over PTD particle to search for bi207_gamma //
@@ -498,6 +558,10 @@ dpp::chain_module::process_status bi207_selection_module::process(datatools::thi
 
   // fill output tree
   for (const bi207_event_data & bi207_event : _bi207_events_) {
+
+    if (bi207_event.source_id == 0xFF)
+      continue; // invalidated candidates
+
     _bi207_event_ = bi207_event;
     _output_tree_->Fill();
   }
@@ -519,8 +583,9 @@ void bi207_selection_module::finalize()
 
   _deltat_neighbor_calo_->Write("", TObject::kOverwrite);
   _deltat_electron_electron_->Write("", TObject::kOverwrite);
+  _deltart_particle_electron_->Write("", TObject::kOverwrite);
+  _deltart_cluster_electron_->Write("", TObject::kOverwrite);
   _deltat_gamma_electron_->Write("", TObject::kOverwrite);
-  _deltat_cluster_electron_->Write("", TObject::kOverwrite);
 
   _output_file_->Close();
 
@@ -531,7 +596,7 @@ void bi207_selection_module::calorimeter_hits_association_flagging()
 {
   // adjust vector size and set association counter to 0
   const size_t nb_calo_hits = CD->calorimeter_hits().size();
-  _nb_calo_association_.assign(nb_calo_hits, 0);
+  _nb_tracks_associated_to_calo_cd_id_.assign(nb_calo_hits, 0);
 
   // look for the cluster ID max in PTD bank
   size_t tcd_id_max = 0;
@@ -557,7 +622,7 @@ void bi207_selection_module::calorimeter_hits_association_flagging()
       // to avoid multiple counting for track having left/right ambiguity
       if (calo_tcd_association[calo_hit_id][tcd_id] == false) {
 	calo_tcd_association[calo_hit_id][tcd_id] = true;
-	_nb_calo_association_[calo_hit_id]++;
+	_nb_tracks_associated_to_calo_cd_id_[calo_hit_id]++;
       }
 
     }
@@ -990,4 +1055,26 @@ void bi207_selection_module::fill_bi207_gamma_data(bi207_gamma_data & bi207_gamm
   // bi207_gamma_track.length;
   // bi207_gamma_track.theta;
   // bi207_gamma_track.phi;
+}
+
+double bi207_selection_module::distance_between_particles(const snemo::datamodel::ParticleHdl & particle1,
+							  const snemo::datamodel::ParticleHdl & particle2)
+{
+  double distance_min = std::numeric_limits<double>::max();
+
+  const snemo::datamodel::base_trajectory_pattern & trajectory1 = particle1->get_trajectory().get_pattern();
+  const std::array<geomtools::vector_3d,2> points1 = {trajectory1.get_first(), trajectory1.get_last()};
+
+  const snemo::datamodel::base_trajectory_pattern & trajectory2 = particle2->get_trajectory().get_pattern();
+  const std::array<geomtools::vector_3d,2> points2 = {trajectory2.get_first(), trajectory2.get_last()};
+
+  for (const auto & point1 : points1) {
+    for (const auto & point2 : points2) {
+      const double distance = (point2-point1).mag();
+      if (distance < distance_min)
+	distance_min = distance;
+    }
+  }
+
+  return distance_min;
 }

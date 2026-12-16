@@ -3,7 +3,7 @@
 #@meta_label "type"
 
 [name="flreconstruct" type="flreconstruct::section"]
-moduloEvents : integer = 1000
+moduloEvents : integer = 10000
 
 [name="flreconstruct.plugins" type="flreconstruct::section"]
 plugins : string[1] = "FalaiseModules"
@@ -14,13 +14,15 @@ FalaiseModules.directory : string = "@PROJECT_BINARY_DIR@"
 logging.priority : string = "warning"
 
 bi207_position_database : string = "@PROJECT_SOURCE_DIR@/database/bi207-source-position-mathis.txt"
-bi207_position_dy : real as length = 150 mm
-bi207_position_dz : real as length = 100 mm
+# bi207_position_dy : real as length = 150 mm
+# bi207_position_dz : real as length = 100 mm
 
-deltat_neighbor_calo_max     : real as time = 25 ns
-deltat_electron_electron_max : real as time = 25 ns
-deltat_electron_gama_max     : real as time = 25 ns
+# deltat_neighbor_calo_max     : real as time = 25.0 ns
+# deltat_electron_electron_max : real as time = 25.0 ns
+# deltat_cluster_electron_min  : real as time = -0.1 us
+# deltat_cluster_electron_max  : real as time = +4.1 us
+# deltat_electron_gama_max     : real as time = 25.0 ns
 
-keep_only_bi207_candidates : boolean = true
+# keep_only_bi207_candidates : boolean = false
 
 output_filename : string = "bi207-selection.root"
