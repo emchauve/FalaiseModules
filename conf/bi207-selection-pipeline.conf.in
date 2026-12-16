@@ -17,4 +17,10 @@ bi207_position_database : string = "@PROJECT_SOURCE_DIR@/database/bi207-source-p
 bi207_position_dy : real as length = 150 mm
 bi207_position_dz : real as length = 100 mm
 
+deltat_neighbor_calo_max     : real as time = 25 ns
+deltat_electron_electron_max : real as time = 25 ns
+deltat_electron_gama_max     : real as time = 25 ns
+
+keep_only_bi207_candidates : boolean = true
+
 output_filename : string = "bi207-selection.root"

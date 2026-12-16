@@ -14,16 +14,22 @@ struct bi207_electron_track_data
   // 0x002 = delayed
   // 0x004 = multiple ttd solution
   // 0x008 = has kink(s)
-  // 0x010 = has Bi207 vertex
+  // 0x010
   // 0x020 = has MW vertex
   // 0x040 = has XW0 vertex
   // 0x080 = has XW1 vertex
   // 0x100 = neighbor OM (side)
   // 0x200 = neighbor OM (corner)
 
-
   uint16_t nb_cells;
   uint16_t nb_cells_withz;
+
+  uint8_t row_min;
+  uint8_t row_max;
+  uint8_t layer_min;
+  uint8_t layer_max;
+  float z_min;
+  float z_max;
 
   float first_vtx[3];
   float source_vtx[3];
@@ -73,9 +79,9 @@ struct bi207_gamma_data
   float charge;
   float energy;
   float time;
-  // double raw_time;
+  double raw_time;
 
-  bi207_gamma_track_data track;
+  // bi207_gamma_track_data track;
 };
 
 struct bi207_event_data
