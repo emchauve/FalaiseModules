@@ -1,0 +1,16 @@
+#@description pipeline using TTD residual module
+#@key_label  "name"
+#@meta_label "type"
+
+[name="flreconstruct" type="flreconstruct::section"]
+moduloEvents : integer = 100000
+
+[name="flreconstruct.plugins" type="flreconstruct::section"]
+plugins : string[1] = "FalaiseModules"
+FalaiseModules.directory : string = "@PROJECT_BINARY_DIR@"
+
+[name="pipeline" type="bi207_sd_cleaner"]
+logging.priority : string = "warning"
+original_event_id_max : integer = 1000000
+calorimeter_hit_threshold : integer = 1
+tracker_hit_threshold : integer = 3
