@@ -60,6 +60,7 @@ void bi207_sd_cleaner::initialize(const datatools::properties & properties,
     _tracker_hit_threshold_ = properties.fetch_integer("tracker_hit_threshold");
     
   _total_events_ = _selected_events_ = 0;
+  _original_event_id_max_reached_ = false;
 }
 
 
@@ -96,7 +97,7 @@ dpp::chain_module::process_status bi207_sd_cleaner::process(datatools::things &e
     
   if (calorimeter_hit < _calorimeter_hit_threshold_)
     return dpp::base_module::PROCESS_STOP;
-    
+
 
   int tracker_hit = 0;
 

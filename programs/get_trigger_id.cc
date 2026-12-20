@@ -1,7 +1,5 @@
 #include <brio/reader.h>
 #include <dpp/brio_common.h>
-#include <dpp/input_module.h>
-#include <dpp/output_module.h>
 #include <datatools/multi_properties.h>
 #include <datatools/things.h>
 
