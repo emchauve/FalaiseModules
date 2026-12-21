@@ -512,6 +512,10 @@ dpp::chain_module::process_status bi207_selection_module::process(datatools::thi
 
 	_deltart_cluster_electron_->Fill(deltat_cluster_electron/CLHEP::microsecond, deltar_cluster_electron/CLHEP::mm);
 
+	// DT_LOG_WARNING(get_logging_priority(), _current_event_id_ << " PTD #" << ptd_id << " with"
+	// 	       << " deltaT = " << deltat_cluster_electron/CLHEP::microsecond << " us"
+	// 	       << " deltaR = " << deltar_cluster_electron/CLHEP::m << " m");
+
 	if ((deltat_cluster_electron > _deltat_cluster_electron_min_) &&
 	    (deltat_cluster_electron < _deltat_cluster_electron_max_)) {
 
@@ -557,13 +561,20 @@ dpp::chain_module::process_status bi207_selection_module::process(datatools::thi
   }
 
   // fill output tree
-  for (const bi207_event_data & bi207_event : _bi207_events_) {
+  for (auto bi207_event_it = _bi207_events_.begin(); bi207_event_it != _bi207_events_.end();) {
 
-    if (bi207_event.source_id == 0xFF)
-      continue; // invalidated candidates
+    // erase invalidated bi207_event
+    if ((*bi207_event_it).source_id == 0xFF) {
+      _bi207_events_.erase(bi207_event_it);
+      continue;
+    }
 
-    _bi207_event_ = bi207_event;
+    // fill tree
+    _bi207_event_ = (*bi207_event_it);
     _output_tree_->Fill();
+
+    // increment iterator
+    bi207_event_it++;
   }
 
 
