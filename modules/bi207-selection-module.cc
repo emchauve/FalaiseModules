@@ -3,6 +3,9 @@
 #include <bayeux/dpp/chain_module.h>
 #include <bayeux/datatools/service_manager.h>
 
+// #include <bayeux/geomtools/geometry_service.h>
+// #include <bayeux/geomtools/manager.h>
+
 #include <falaise/snemo/datamodels/event_header.h>
 #include <falaise/snemo/datamodels/geomid_utils.h>
 #include <falaise/snemo/datamodels/calibrated_data.h>
@@ -17,6 +20,8 @@
 #include <falaise/snemo/datamodels/tracker_cluster.h>
 #include <falaise/snemo/datamodels/tracker_trajectory.h>
 #include <falaise/snemo/datamodels/vertex_utils.h>
+#include <falaise/snemo/services/geometry.h>
+#include <falaise/snemo/services/service_handle.h>
 
 #include <falaise/property_set.h>
 
@@ -42,6 +47,7 @@ public:
   ~bi207_selection_module();
 
   void initialize_source_position(std::string);
+  void initialize_om_position();
 
   void initialize(const datatools::properties &,
 		  datatools::service_manager &,
@@ -60,14 +66,16 @@ public:
   void fill_bi207_electron_data(bi207_electron_data &, const snemo::datamodel::ParticleHdl &, const int &);
 
   bool find_bi207_electron_intime(const double , size_t &, size_t &);
-  void fill_bi207_gamma_data(bi207_gamma_data &, const snemo::datamodel::CalorimeterHitHdl &);
+  void fill_bi207_gamma_data(bi207_gamma_data &, const snemo::datamodel::CalorimeterHitHdl &, const int &);
 
   double distance_between_particles(const snemo::datamodel::ParticleHdl &, const snemo::datamodel::ParticleHdl &);
 
 private:
   static const int _nb_bi207_sources_ = 42;
-  float _bi207_position_y_[_nb_bi207_sources_];
-  float _bi207_position_z_[_nb_bi207_sources_];
+  geomtools::vector_3d _bi207_position_[_nb_bi207_sources_];
+  geomtools::vector_3d _om_position_[712];
+
+  snemo::service_handle<snemo::geometry_svc> _geo_manager_;
 
   // Module configuration
   std::string _ptd_label_;
@@ -148,8 +156,12 @@ void bi207_selection_module::initialize_source_position(std::string database_pat
 	continue;
       }
 
-      database_stream >> _bi207_position_y_[source_id];
-      database_stream >> _bi207_position_z_[source_id];
+      double bi207_position_x, bi207_position_y, bi207_position_z;
+      database_stream >> bi207_position_x;
+      database_stream >> bi207_position_y;
+      database_stream >> bi207_position_z;
+
+      _bi207_position_[source_id].set(bi207_position_x, bi207_position_y, bi207_position_z);
 
       database_entries++;
     }
@@ -171,31 +183,72 @@ void bi207_selection_module::initialize_source_position(std::string database_pat
       const int source_column = source_id / 7;
       const int source_row = source_id % 7;
 
-      _bi207_position_y_[source_id] = source_column_y[source_column];
-      _bi207_position_z_[source_id] = source_row_z[source_row];
+      _bi207_position_[source_id].set(0, source_column_y[source_column], source_row_z[source_row]);
     }
 
   }
 
-  for (int source_id=0; source_id<_nb_bi207_sources_; source_id++) {
-    _bi207_position_y_[source_id] *= CLHEP::mm;
-    _bi207_position_z_[source_id] *= CLHEP::mm;
-  }
+  for (int source_id=0; source_id<_nb_bi207_sources_; source_id++)
+    _bi207_position_[source_id] *= CLHEP::mm;
+
+}
+
+void bi207_selection_module::initialize_om_position()
+{
+  const geomtools::mapping & mapping = _geo_manager_->get_mapping();
+
+  for (int om=0; om<712; om++) {
+
+    const geomtools::geom_id om_geom_id = snemo::datamodel::om_gid(om);
+    const geomtools::geom_info & om_geom_info = mapping.get_geom_info(om_geom_id);
+
+    const geomtools::placement & om_placement = om_geom_info.get_world_placement();
+    _om_position_[om] = om_placement.get_translation();
+
+    // shift the position by half scintillator height
+
+    // MW vertex = 435 from SD and 434 from PTD ?? (XW is 2505.5 for both..)
+
+    if (om < 260)
+      _om_position_[om][0] = (-435.0 - 194.0/2) * CLHEP::mm; // MW IT
+
+    else if (om < 520)
+      _om_position_[om][0] = (+435.0 + 194.0/2) * CLHEP::mm; // MW FR
+
+    else if (snemo::datamodel::is_xwall_om(om_geom_id)) {
+      if (om_geom_id.get(2) == 0)
+	_om_position_[om][1] = (-2505.5 - 150.0/2) * CLHEP::mm; // XW wall 0
+      else
+	_om_position_[om][1] = (+2505.5 + 150.0/2) * CLHEP::mm; // XW wall 1
+    }
+
+    else {
+      if (om_geom_id.get(2) == 0)
+	_om_position_[om][2] = (-1550.0 - 150.0/2) * CLHEP::mm;  // GV wall 0
+      else
+	_om_position_[om][2] = (+1550.0 + 150.0/2) * CLHEP::mm;  // GV wall 1
+    }
+
+  } // for (om)
 
 }
 
 void bi207_selection_module::initialize(const datatools::properties & config,
-					datatools::service_manager & ,
+					datatools::service_manager & service,
 					dpp::module_handle_dict_type & )
 {
   this->base_module::_common_initialize(config);
+
+  _geo_manager_ = snemo::service_handle<snemo::geometry_svc>{service};
 
   const falaise::property_set fps {config};
 
   _ptd_label_ = fps.get<std::string>("PTD_label", "PTD");
 
   std::string bi207_position_database = fps.get<std::string>("bi207_position_database", "");
-  bi207_selection_module::initialize_source_position(bi207_position_database);
+  this->initialize_source_position(bi207_position_database);
+
+  this->initialize_om_position();
 
   _bi207_position_dy_ = fps.get<falaise::length_t>("bi207_position_dy", {150.0, "mm"})();
   _bi207_position_dz_ = fps.get<falaise::length_t>("bi207_position_dz", {100.0, "mm"})();
@@ -333,8 +386,8 @@ dpp::chain_module::process_status bi207_selection_module::process(datatools::thi
     const int source_id = bi207_selection_module::find_closest_bi207_source(source_vtx[1], source_vtx[2]);
 
     // skip track with vertex far away from the bi207 source
-    const float source_vtx_dy = source_vtx[1] - _bi207_position_y_[source_id];
-    const float source_vtx_dz = source_vtx[2] - _bi207_position_z_[source_id];
+    const float source_vtx_dy = source_vtx[1] - _bi207_position_[source_id].y();
+    const float source_vtx_dz = source_vtx[2] - _bi207_position_[source_id].z();
     float source_vtx_normalized_dr2 = 0;
     source_vtx_normalized_dr2 += std::pow(source_vtx_dy/_bi207_position_dy_, 2);
     source_vtx_normalized_dr2 += std::pow(source_vtx_dz/_bi207_position_dz_, 2);
@@ -550,7 +603,7 @@ dpp::chain_module::process_status bi207_selection_module::process(datatools::thi
       // append and fill a new bi207_gamma instance
       bi207_event.gammas.push_back(bi207_gamma_data());
       bi207_gamma_data & new_bi207_gamma = bi207_event.gammas.back();
-      this->fill_bi207_gamma_data(new_bi207_gamma, calo_hit);
+      this->fill_bi207_gamma_data(new_bi207_gamma, calo_hit, bi207_event.source_id);
 
     }
 
@@ -754,8 +807,8 @@ int bi207_selection_module::find_closest_bi207_source(float vertex_y, float vert
 
   for (int source_index=0; source_index<_nb_bi207_sources_; source_index++) {
 
-    const float & source_y = _bi207_position_y_[source_index];
-    const float & source_z = _bi207_position_z_[source_index];
+    const float & source_y = _bi207_position_[source_index].y();
+    const float & source_z = _bi207_position_[source_index].z();
 
     const float source_deltar2 = std::pow(vertex_y-source_y,2) + std::pow(vertex_z-source_z,2);
 
@@ -926,8 +979,8 @@ void bi207_selection_module::fill_bi207_electron_data(bi207_electron_data & bi20
   }
 
   // compute source distance residual
-  bi207_electron.track.source_vtx_dy = bi207_electron.track.source_vtx[1] - _bi207_position_y_[source_id];
-  bi207_electron.track.source_vtx_dz = bi207_electron.track.source_vtx[2] - _bi207_position_z_[source_id];
+  bi207_electron.track.source_vtx_dy = bi207_electron.track.source_vtx[1] - _bi207_position_[source_id].y();
+  bi207_electron.track.source_vtx_dz = bi207_electron.track.source_vtx[2] - _bi207_position_[source_id].z();
 
   // float source_vtx_dr2 = 0;
   // source_vtx_dr2 += std::pow(bi207_electron.track.source_vtx_dy/_bi207_position_dy_, 2);
@@ -943,7 +996,7 @@ void bi207_selection_module::fill_bi207_electron_data(bi207_electron_data & bi20
 
   if (pattern_id == snemo::datamodel::line_trajectory_pattern::pattern_id()) {
 
-    bi207_electron.track.length = track_vector.mag();
+    bi207_electron.track.length = track_vector.mag() / CLHEP::mm;
 
   } else if (pattern_id == snemo::datamodel::polyline_trajectory_pattern::pattern_id()) {
 
@@ -962,6 +1015,8 @@ void bi207_selection_module::fill_bi207_electron_data(bi207_electron_data & bi20
       bi207_electron.track.length += (last_point - source_vertex).mag();
       bi207_electron.track.length += (first_point - calo_vertex).mag();
     }
+
+    bi207_electron.track.length /= CLHEP::mm;
 
     // flag electron track with kink(s)
     bi207_electron.track.flag |= (1 << 3);
@@ -1038,7 +1093,8 @@ bool bi207_selection_module::find_bi207_electron_intime(double gamma_time, size_
 }
 
 void bi207_selection_module::fill_bi207_gamma_data(bi207_gamma_data & bi207_gamma,
-						   const snemo::datamodel::CalorimeterHitHdl & cd_calo_hit)
+						   const snemo::datamodel::CalorimeterHitHdl & cd_calo_hit,
+						   const int & source_id)
 {
   const int pcd_calo_index = cd_calo_hit->get_auxiliaries().fetch_integer("pCD.parent");
   const auto & pcd_calo_hit = pCD->calorimeter_hits()[pcd_calo_index];
@@ -1051,10 +1107,19 @@ void bi207_selection_module::fill_bi207_gamma_data(bi207_gamma_data & bi207_gamm
   bi207_gamma.time = cd_calo_hit->get_time()/CLHEP::nanosecond;
   bi207_gamma.raw_time = pcd_calo_hit->get_time()/CLHEP::nanosecond;
 
-  // bi207_gamma_track.track.vector[3];
-  // bi207_gamma_track.length;
-  // bi207_gamma_track.theta;
-  // bi207_gamma_track.phi;
+  const geomtools::vector_3d track_vector = _om_position_[bi207_gamma.om_num] - _bi207_position_[source_id];
+  bi207_gamma.track.length = track_vector.mag()/CLHEP::mm;
+
+  bi207_gamma.track.theta = 90 - track_vector.theta()/CLHEP::degree;
+  bi207_gamma.track.phi = track_vector.phi()/CLHEP::degree;
+
+  if (bi207_gamma.track.phi < 0)
+    bi207_gamma.track.phi += 180;
+
+  if (bi207_gamma.track.phi > 90)
+    bi207_gamma.track.phi = 180 - bi207_gamma.track.phi;
+  else
+    bi207_gamma.track.phi = -bi207_gamma.track.phi;
 }
 
 double bi207_selection_module::distance_between_particles(const snemo::datamodel::ParticleHdl & particle1,

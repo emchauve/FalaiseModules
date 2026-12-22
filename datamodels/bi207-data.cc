@@ -50,8 +50,6 @@ struct bi207_electron_track_data
 
 struct bi207_gamma_track_data
 {
-  float vector[3];
-
   float length;
   float theta;
   float phi;
@@ -81,7 +79,7 @@ struct bi207_gamma_data
   float time;
   double raw_time;
 
-  // bi207_gamma_track_data track;
+  bi207_gamma_track_data track;
 };
 
 struct bi207_event_data
