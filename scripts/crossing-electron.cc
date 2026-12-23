@@ -1,4 +1,19 @@
-gStyle->SetOptStat(1);
+#include "TCanvas.h"
+#include "TEllipse.h"
+#include "TF1.h"
+#include "TFile.h"
+#include "TH1F.h"
+#include "TH2F.h"
+#include "TStyle.h"
+#include "TSystem.h"
+#include "TTree.h"
+
+#include <fstream>
+#include <vector>
+
+#ifndef __clang__
+#include "../datamodels/ttd-residual-data.cc"
+#endif
 
 struct om_info_data {
   int type;
@@ -55,38 +70,53 @@ void init_om_database()
 
 
 const float mw0_column_y[20] = {
-  -2457.5, // extrapoled -259
+  -2457.5, // extrapolated -259
   -2198.5, -1942.1, -1684.3, -1425.4, -1166.2, -906.7, -647.7, -390.3,-128.1,
-  126.9, 386.2, 646.1, 905.7, 1164.3, 1423.3, 1682.4, 1941.5, 2196.9,
-  2455.9 // extrapoled +259
+  +126.9, +386.2, +646.1, +905.7, +1164.3, +1423.3, +1682.4, +1941.5, +2196.9,
+  +2455.9  // extrapolated +259
 };
 
 const float mw0_row_z[13] = {
-  -1550.9, // extrapoled -260
-  -1290.9, // extrapoled -260
-  -1030.9, -772.9, -512.3, -252.3, 16.8, 275.5, 536.4, 795.6, 1053.5,
-  1313.5, // extrapoled +260
-  1573.5 // extrapoled +260
+  -1550.9, // extrapolated -260
+  -1290.9, // extrapolated -260
+  -1030.9, -772.9, -512.3, -252.3, +16.8, +275.5, +536.4, +795.6, +1053.5,
+  +1313.5, // extrapolated +260
+  +1573.5  // extrapolated +260
 };
 
 const float mw1_column_y[20] = { 
-  -2455.6, // extrapoled -259
+  -2455.6, // extrapolated -259
   -2196.6, -1939.0, -1681.0, -1422.1, -1162.7, -903.4, -644.2, -384.7, -124.7,
-  131.8, 393.1, 651.0, 909.6, 1169.1, 1426.5, 1687.7, 1945.3, 2202.8,
-  2461.8 // extrapoled +259
+  +131.8, +393.1, +651.0, +909.6, +1169.1, +1426.5, +1687.7, +1945.3, +2202.8,
+  +2461.8  // extrapolated +259
 };
 
 const float mw1_row_z[13] = {
-  -1550.9, // extrapoled -260
-  -1290.9, // extrapoled -260
-  -1033.3, -776.0, -515.9, -254.5, 8.2, 270.9, 532.2, 792.0, 1050.2,
-  1310.2, // extrapoled +260
-  1570.2 // extrapoled +260
+  -1550.9, // extrapolated -260
+  -1290.9, // extrapolated -260
+  -1033.3, -776.0, -515.9, -254.5, +8.2, +270.9, +532.2, +792.0, +1050.2,
+  +1310.2, // extrapolated +260
+  +1570.2  // extrapolated +260
+};
+
+const float xw_side0_column_x[2] = {-132.5, -335.5};
+const float xw_side1_column_x[2] = {+132.5, +335.5};
+
+const float xw_row_z[16] = {
+  -1595.5, // extrapolated -212
+  -1383.5, // extrapolated -212
+  -1171.5, -960.5, -750.0, -535.5, -321.8, -106.4,
+  +108.5, +323.3, +537.7, +749.2, +960.0, 1170.8,
+  +1382.8, // extrapolated +212
+  +1594.8  // extrapolated +212
 };
 
 
 void track_calo_association_mw0(const track_data & track_d, const std::vector<om_data> & calos, std::vector<int> & associated_calo_index)
 {
+  // skip if track does not have hits in layer 7/8
+  if (track_d.layer_max < 7) return;
+
   for (size_t c=0; c<calos.size(); c++) {
 
     const om_data & om_d = calos[c];
@@ -95,7 +125,6 @@ void track_calo_association_mw0(const track_data & track_d, const std::vector<om
       continue; // MW0 only
 
     const double deltat_trackfirst_om = track_d.first_raw_time - om_d.raw_time;
-    // deltat_track_mw_om_histo.Fill(deltat_trackfirst_om*1E6);
 
     // temporal condition
     if ((deltat_trackfirst_om < -0.01E-6) || (deltat_trackfirst_om > 2E-6))
@@ -106,19 +135,19 @@ void track_calo_association_mw0(const track_data & track_d, const std::vector<om
     // spatial condition
     const float normalized_vtx_deltay = (track_d.mw_vtx[0] - mw0_column_y[om_i_info.column]) / 259.0;
     const float normalized_vtx_deltaz = (track_d.mw_vtx[1] - mw0_row_z[om_i_info.row]) / 260.0;
-    // printf("normalized_delta_yz = (%.1f, %.1f)\n", normalized_vtx_deltay, normalized_vtx_deltaz);
 
     if ((std::fabs(normalized_vtx_deltay) < 1) && (std::fabs(normalized_vtx_deltaz) < 1))
       associated_calo_index.push_back(c);
 
   } // for (c)
 
-  // printf("associated calo = %zd\n", associated_calo_index.size());
-
 }
 
 void track_calo_association_mw1(const track_data & track_d, const std::vector<om_data> & calos, std::vector<int> & associated_calo_index)
 {
+  // skip if track does not have hits in layer 7/8
+  if (track_d.layer_max < 7) return;
+
   for (size_t c=0; c<calos.size(); c++) {
 
     const om_data & om_d = calos[c];
@@ -127,7 +156,6 @@ void track_calo_association_mw1(const track_data & track_d, const std::vector<om
       continue; // MW1 only
 
     const double deltat_trackfirst_om = track_d.first_raw_time - om_d.raw_time;
-    // deltat_track_mw_om_histo.Fill(deltat_trackfirst_om*1E6);
 
     // temporal condition
     if ((deltat_trackfirst_om < -0.01E-6) || (deltat_trackfirst_om > 2E-6))
@@ -146,6 +174,155 @@ void track_calo_association_mw1(const track_data & track_d, const std::vector<om
 
 }
 
+void track_calo_association_xw0_side0(const track_data & track_d, const std::vector<om_data> & calos, std::vector<int> & associated_calo_index)
+{
+  // skip if track does not have hits in row 0/1
+  if (track_d.row_min > 1) return;
+
+  for (size_t c=0; c<calos.size(); c++) {
+
+    const om_data & om_d = calos[c];
+
+    if ((om_d.om_num < 520) || (om_d.om_num >= 552))
+      continue; // XW0 side 0 only
+
+    const double deltat_trackfirst_om = track_d.first_raw_time - om_d.raw_time;
+
+    // temporal condition
+    if ((deltat_trackfirst_om < -0.01E-6) || (deltat_trackfirst_om > 2E-6))
+      continue;
+
+    const om_info_data & om_i_info = om_info[om_d.om_num];
+
+    // spatial condition
+    const float normalized_vtx_deltax = (track_d.xw0_vtx[0] - xw_side0_column_x[om_i_info.column]) / 203.0;
+    const float normalized_vtx_deltaz = (track_d.xw0_vtx[1] - xw_row_z[om_i_info.row]) / 212.0;
+
+    if ((std::fabs(normalized_vtx_deltax) < 1) && (std::fabs(normalized_vtx_deltaz) < 1))
+      associated_calo_index.push_back(c);
+
+  } // for (c)
+
+}
+
+void track_calo_association_xw1_side0(const track_data & track_d, const std::vector<om_data> & calos, std::vector<int> & associated_calo_index)
+{
+  // skip if track does not have hits in row 111/112
+  if (track_d.row_max < 111) return;
+
+  for (size_t c=0; c<calos.size(); c++) {
+
+    const om_data & om_d = calos[c];
+
+    if ((om_d.om_num < 552) || (om_d.om_num >= 584))
+      continue; // XW1 side 0 only
+
+    const double deltat_trackfirst_om = track_d.first_raw_time - om_d.raw_time;
+
+    // temporal condition
+    if ((deltat_trackfirst_om < -0.01E-6) || (deltat_trackfirst_om > 2E-6))
+      continue;
+
+    const om_info_data & om_i_info = om_info[om_d.om_num];
+
+    // spatial condition
+    const float normalized_vtx_deltax = (track_d.xw1_vtx[0] - xw_side0_column_x[om_i_info.column]) / 203.0;
+    const float normalized_vtx_deltaz = (track_d.xw1_vtx[1] - xw_row_z[om_i_info.row]) / 212.0;
+
+    if ((std::fabs(normalized_vtx_deltax) < 1) && (std::fabs(normalized_vtx_deltaz) < 1))
+      associated_calo_index.push_back(c);
+
+  } // for (c)
+
+}
+
+void track_calo_association_xw0_side1(const track_data & track_d, const std::vector<om_data> & calos, std::vector<int> & associated_calo_index)
+{
+  // skip if track does not have hits in row 0/1
+  if (track_d.row_min > 1) return;
+
+  for (size_t c=0; c<calos.size(); c++) {
+
+    const om_data & om_d = calos[c];
+
+    if ((om_d.om_num < 584) || (om_d.om_num >= 616))
+      continue; // XW0 side 1 only
+
+    const double deltat_trackfirst_om = track_d.first_raw_time - om_d.raw_time;
+
+    // temporal condition
+    if ((deltat_trackfirst_om < -0.01E-6) || (deltat_trackfirst_om > 2E-6))
+      continue;
+
+    const om_info_data & om_i_info = om_info[om_d.om_num];
+
+    // spatial condition
+    const float normalized_vtx_deltax = (track_d.xw0_vtx[0] - xw_side1_column_x[om_i_info.column]) / 203.0;
+    const float normalized_vtx_deltaz = (track_d.xw0_vtx[1] - xw_row_z[om_i_info.row]) / 212.0;
+
+    if ((std::fabs(normalized_vtx_deltax) < 1) && (std::fabs(normalized_vtx_deltaz) < 1))
+      associated_calo_index.push_back(c);
+
+  } // for (c)
+
+}
+
+void track_calo_association_xw1_side1(const track_data & track_d, const std::vector<om_data> & calos, std::vector<int> & associated_calo_index)
+{
+  // skip if track does not have hits in row 111/112
+  if (track_d.row_max < 111) return;
+
+  for (size_t c=0; c<calos.size(); c++) {
+
+    const om_data & om_d = calos[c];
+
+    if ((om_d.om_num < 616) || (om_d.om_num >= 648))
+      continue; // XW1 side 1 only
+
+    const double deltat_trackfirst_om = track_d.first_raw_time - om_d.raw_time;
+
+    // temporal condition
+    if ((deltat_trackfirst_om < -0.01E-6) || (deltat_trackfirst_om > 2E-6))
+      continue;
+
+    const om_info_data & om_i_info = om_info[om_d.om_num];
+
+    // spatial condition
+    const float normalized_vtx_deltax = (track_d.xw1_vtx[0] - xw_side1_column_x[om_i_info.column]) / 203.0;
+    const float normalized_vtx_deltaz = (track_d.xw1_vtx[1] - xw_row_z[om_i_info.row]) / 212.0;
+
+    if ((std::fabs(normalized_vtx_deltax) < 1) && (std::fabs(normalized_vtx_deltaz) < 1))
+      associated_calo_index.push_back(c);
+
+  } // for (c)
+
+}
+
+float bi207_976kev_mean[712];
+
+void load_bi207_976kev_mean(const char *db_filename)
+{
+  memset(bi207_976kev_mean, 0, sizeof(bi207_976kev_mean));
+
+  std::ifstream db_file (db_filename);
+
+  int om;
+
+  while (db_file >> om)
+    db_file >> bi207_976kev_mean[om];
+
+}
+
+
+double tof_electron(const double length, const double energy)
+{
+  const double c_light = 299792458*1E-6; // in mm/ns
+  const double e_mass = 0.510999;
+
+  const double beta = std::sqrt(energy*(energy+2*e_mass))/(energy+e_mass);
+  return length/(beta*c_light);
+}
+
 
 TH1F deltat_neighbor_om ("deltat_neighbor_om", ";#DeltaT (ns);", 1000, 0, 200);
 TH1F deltat_tracks_histo ("deltat_tracks_histo", ";#Deltat tracks (us)", 500, -50, 50);
@@ -153,46 +330,82 @@ TH1F deltay_tracks_histo ("deltay_tracks_histo", ";#Deltay (mm)", 500, -500, 500
 TH1F deltaz_tracks_histo ("deltaz_tracks_histo", ";#Deltaz (mm)", 500, -500, 500);
 TH2F deltayz_tracks_histo ("deltayz_tracks_histo", ";#Deltay (mm);#Deltaz (mm)", 100, -1000, 1000, 100, -1000, 1000);
 
-TH2F mw0_vertex_histo ("mw0_vertex_histo", "MW0 CROSSING ELECTRON VERTEX;Y (m); Z (m)", 60, -3, 3, 40, -2, 2);
-TH2F mw1_vertex_histo ("mw1_vertex_histo", "MW1 CROSSING ELECTRON VERTEX;Y (m); Z (m)", 60, -3, 3, 40, -2, 2);
+TH1F layer_min_histo ("layer_min_histo", ";layer min;", 9, 0, 9);
+TH1F layer_max_histo ("layer_max_histo", ";layer max;", 9, 0, 9);
+TH1F row_min_histo ("row_min_histo", ";row min;", 113, 0, 113);
+TH1F row_max_histo ("row_max_histo", ";row max;", 113, 0, 113);
+
+TH2F mw0_vertex_histo ("mw0_vertex_histo", "MW0 CROSSING ELECTRON VERTEX;Y (m); Z (m)", 600, -3, 3, 400, -2, 2);
+TH2F mw1_vertex_histo ("mw1_vertex_histo", "MW1 CROSSING ELECTRON VERTEX;Y (m); Z (m)", 600, -3, 3, 400, -2, 2);
+TH2F xw0_vertex_histo ("xw0_vertex_histo", "XW0 VERTEX;X (m); Y (m)", 300, -1.5, 1.5, 400, -2, 2);
+TH2F xw1_vertex_histo ("xw1_vertex_histo", "XW1 VERTEX;X (m); Y (m)", 300, -1.5, 1.5, 400, -2, 2);
+
 TH1F deltat_om_histo ("deltat_om_histo", ";#DeltaT (ns);", 500, -20, 20);
 // TH2F om_vertex_histo ("om_vertex_histo", ";OM position Y (mm);OM position Z (mm)", 100, -1, 1, 100, -1, 1);
 
+TH2F e2_e1_histo ("e2_e1_histo", ";Energy 1 (MeV);Energy 2 (MeV);", 150, 0, 3, 150, 0, 3);
+TH1F esum_histo ("esum_histo", ";Energy 1+2 (MeV);", 500, 0, 5);
+
+TH2F deltat_tof_histo ("deltat_tof_histo", ";#DeltaT internal (ns);#DeltaT external (ns)", 500, -5, 20, 400, -10, 10);
+TH2F deltat_for_t0_histo ("deltat_for_t0_histo", ";OM num;#DeltaT external (ns)", 648, 0, 648, 1000, -50, 50);
+
+
 typedef struct {
-  int id_i;
-  int id_j;
-  int tcd_id_i;
-  int tcd_id_j;
+  uint32_t id_i;
+  uint32_t id_j;
+  uint32_t tcd_id_i;
+  uint32_t tcd_id_j;
   float deltay;
   float deltaz;
   float deltayz2;
   int nb_combinaisons;
 } best_track_pair;
 
-void crossing_electron()
+void crossing_electron(const char *ttd_residual_filename)
 {
   // gStyle->SetOptStat(1);
+
   init_om_database();
 
-  deltat_neighbor_om.Reset();
-  deltat_tracks_histo.Reset();
-  deltay_tracks_histo.Reset();
-  deltaz_tracks_histo.Reset();
-  deltayz_tracks_histo.Reset();
+  // deltat_neighbor_om.Reset();
+  // deltat_tracks_histo.Reset();
+  // deltay_tracks_histo.Reset();
+  // deltaz_tracks_histo.Reset();
+  // deltayz_tracks_histo.Reset();
 
-  mw0_vertex_histo.Reset();
-  mw1_vertex_histo.Reset();
-  deltat_om_histo.Reset();
+  // mw0_vertex_histo.Reset();
+  // mw1_vertex_histo.Reset();
+  // deltat_om_histo.Reset();
 
-  TFile *ttd_residual_file = new TFile ("/home/chauveau/Software/Falaise/supernemo-dbd-develop/test/snemo_run-2683_ttd-cimrman_residual.root", "READ");
-  // TFile *ttd_residual_file = new TFile ("snemo_run-2683_ttd3-trackfit_residual.root", "READ");
+  // TFile *ttd_residual_file = new TFile ("/home/chauveau/Software/Falaise/supernemo-dbd-develop/test/snemo_run-2683_ttd-cimrman_residual.root", "READ");
+  TFile *ttd_residual_file = new TFile (ttd_residual_filename, "READ");
   TTree *ttd_residual = (TTree*)(ttd_residual_file->Get("ttd_residual"));
 
   ttd_residual_data *ttd_data = new ttd_residual_data;
   ttd_residual->SetBranchAddress("ttd", &ttd_data);
+  ttd_residual->SetBranchStatus("*", 0);
+  ttd_residual->SetBranchStatus("run", 1);
+  ttd_residual->SetBranchStatus("event", 1);
+  ttd_residual->SetBranchStatus("calos.om_num", 1);
+  ttd_residual->SetBranchStatus("calos.charge", 1);
+  // ttd_residual->SetBranchStatus("calo.energy", 1);
+  ttd_residual->SetBranchStatus("calos.time", 1);
+  ttd_residual->SetBranchStatus("calos.raw_time", 1);
+  ttd_residual->SetBranchStatus("tracks.tcd_id", 1);
+  ttd_residual->SetBranchStatus("tracks.nb_cells", 1);
+  ttd_residual->SetBranchStatus("tracks.flag", 1);
+  ttd_residual->SetBranchStatus("tracks.layer_min", 1);
+  ttd_residual->SetBranchStatus("tracks.layer_max", 1);
+  ttd_residual->SetBranchStatus("tracks.row_min", 1);
+  ttd_residual->SetBranchStatus("tracks.row_max", 1);
+  ttd_residual->SetBranchStatus("tracks.src_vtx[2]", 1);
+  ttd_residual->SetBranchStatus("tracks.mw_vtx[2]", 1);
+  ttd_residual->SetBranchStatus("tracks.xw0_vtx[2]", 1);
+  ttd_residual->SetBranchStatus("tracks.xw1_vtx[2]", 1);
+  ttd_residual->SetBranchStatus("tracks.first_raw_time", 1);
 
   const long ttd_entries = ttd_residual->GetEntries();
-  const long ttd_modulo_entries = ttd_entries/100 - 1;
+  const long ttd_modulo_entries = ttd_entries/100;
 
   std::vector<best_track_pair> best_track_pairs;
   std::vector<bool> om_has_neighbor;
@@ -248,7 +461,7 @@ void crossing_electron()
 
 	const double deltat_om = std::fabs(om_j_data.raw_time - om_i_data.raw_time);
 	deltat_neighbor_om.Fill(deltat_om*1E9);
-	if (deltat_om > 25E-9) continue;
+	if (deltat_om > 20E-9) continue; // was 25E-9
 
 	// printf("[%ld] %s <=> %s\n", entry, om_i_info.label.c_str(), om_j_info.label.c_str());
 	om_has_neighbor[om_i] = om_has_neighbor[om_j] = true;
@@ -271,20 +484,14 @@ void crossing_electron()
       // skip "delayed" tracks
       if (track_i.flag & 0x2) continue;
 
-      // // skip track of single row width (left/right ambiguity cases)
-      // if (track_i.row_min == track_i.row_max) continue;
-
-      // // skip track of single layer width (left/right ambiguity cases)
-      // if (track_i.layer_min == track_i.layer_max) continue;
-
       // skip track without source vertex
-      if ((track_i.flag & 0x030) != 0x30) continue;
+      if ((track_i.flag & 0x010) == 0) continue;
+
+      // skip track without MW/XW0/XW1 vertex
+      if ((track_i.flag & (0x020|0x040|0x080)) == 0) continue;
 
       // skip track without hits in layer 0/1
       if (track_i.layer_min > 1) continue;
-
-      // skip track without hits in layer 7/8
-      if (track_i.layer_max < 7) continue;
 
       for (size_t j=i+1; j<ttd_data->tracks.size(); j++) {
 
@@ -296,20 +503,14 @@ void crossing_electron()
 	// skip "delayed" tracks
 	if (track_j.flag & 0x2) continue;
 
-	// // skip track of single row width (left/right ambiguity cases)
-	// if (track_j.row_min == track_j.row_max) continue;
+	// skip track without source vertex
+	if ((track_j.flag & 0x010) == 0) continue;
 
-	// // skip track of single layer width (left/right ambiguity cases)
-	// if (track_j.layer_min == track_j.layer_max) continue;
-
-	// skip track without source + MW vertex
-	if ((track_j.flag & 0x030) != 0x30) continue;
+	// skip track without MW/XW0/XW1 vertex
+	if ((track_j.flag & (0x020|0x040|0x080)) == 0) continue;
 
 	// skip track without hits in layer 0/1
 	if (track_j.layer_min > 1) continue;
-
-	// skip track without hits in layer 7/8
-	if (track_j.layer_max < 7) continue;
 
 	// skip if track_i and track_j are in same side
 	if ((track_i.flag & 0x1) == (track_j.flag & 0x1))
@@ -318,7 +519,7 @@ void crossing_electron()
 	const double deltat_tracks = track_j.first_raw_time - track_i.first_raw_time;
 	deltat_tracks_histo.Fill(deltat_tracks * 1E6);
 
-	if (std::fabs(deltat_tracks) > 2E6)
+	if (std::fabs(deltat_tracks) > 3E6)
 	  continue;
 
 	//
@@ -380,21 +581,37 @@ void crossing_electron()
 	std::vector<int> associated_calo_index_i;
 	std::vector<int> associated_calo_index_j;
 
-	if ((track_i.flag & 0x1) == 0) { // i-MW0 + j-MW1
+	if ((track_i.flag & 0x1) == 0) { // i-MW0 or i-XW  +  j-MW1
+
 	  track_calo_association_mw0(track_i, ttd_data->calos, associated_calo_index_i);
+	  track_calo_association_xw0_side0(track_i, ttd_data->calos, associated_calo_index_i);
+	  track_calo_association_xw1_side0(track_i, ttd_data->calos, associated_calo_index_i);
+
 	  track_calo_association_mw1(track_j, ttd_data->calos, associated_calo_index_j);
+	  track_calo_association_xw0_side1(track_j, ttd_data->calos, associated_calo_index_j);
+	  track_calo_association_xw1_side1(track_j, ttd_data->calos, associated_calo_index_j);
+
 	} else {
+
+	  printf("[%ld] track_i is on FR side \n", entry);
+
 	  track_calo_association_mw1(track_i, ttd_data->calos, associated_calo_index_i);
+	  track_calo_association_xw0_side1(track_i, ttd_data->calos, associated_calo_index_i);
+	  track_calo_association_xw1_side1(track_i, ttd_data->calos, associated_calo_index_i);
+
 	  track_calo_association_mw0(track_j, ttd_data->calos, associated_calo_index_j);
+	  track_calo_association_xw0_side0(track_j, ttd_data->calos, associated_calo_index_j);
+	  track_calo_association_xw1_side0(track_j, ttd_data->calos, associated_calo_index_j);
+
 	}
 
 	if (associated_calo_index_i.size() == 0) continue;
-	if (om_has_neighbor[associated_calo_index_i.front()]) continue;
 	if (associated_calo_index_i.size() > 1) continue;
+	if (om_has_neighbor[associated_calo_index_i.front()]) continue;
 
 	if (associated_calo_index_j.size() == 0) continue;
-	if (om_has_neighbor[associated_calo_index_j.front()]) continue;
 	if (associated_calo_index_j.size() > 1) continue;
+	if (om_has_neighbor[associated_calo_index_j.front()]) continue;
 
 	// look for extra tracks intime
 
@@ -426,76 +643,356 @@ void crossing_electron()
 
 	//
 
-	deltay_tracks_histo.Fill(track_pair.deltay);
-	deltaz_tracks_histo.Fill(track_pair.deltaz);
-
 	const om_data & om_i_data = ttd_data->calos[associated_calo_index_i.front()];
 	const om_data & om_j_data = ttd_data->calos[associated_calo_index_j.front()];
 
-	const om_info_data & om_i_info = om_info[om_i_data.om_num];
-	const om_info_data & om_j_info = om_info[om_j_data.om_num];
+	const bool has_xw = (om_i_data.om_num >= 520) || (om_j_data.om_num >= 520);
+	// if (om_i_data.om_num >= 520) continue;
+	// if (om_j_data.om_num >= 520) continue;
+
+	deltay_tracks_histo.Fill(track_pair.deltay);
+	deltaz_tracks_histo.Fill(track_pair.deltaz);
 
 	const double deltat_om = om_j_data.time - om_i_data.time;
 	deltat_om_histo.Fill(deltat_om);
 
+	// if ((std::fabs(deltat_om) > 10) && (std::fabs(deltat_om) < 100)) {
+	//   printf("\n[%ld] deltat = %.1f ns\n", entry, deltat_om);
+	// }
+
+	size_t om1_index = 0, om2_index = 0;
+	size_t track1_index = 0, track2_index = 0;
+
 	if (om_i_data.time < om_j_data.time) {
+
+	  om1_index = associated_calo_index_i.front();
+	  om2_index = associated_calo_index_j.front();
+
+	  track1_index = track_pair.id_i;
+	  track2_index = track_pair.id_j;
+
 	  if ((track_i.flag & 0x1) == 0) {
-	    mw0_vertex_histo.Fill(-track_i.mw_vtx[0]/1E3, track_i.mw_vtx[1]/1E3);
+	    if (om_i_data.om_num < 260)
+	      mw0_vertex_histo.Fill(track_i.mw_vtx[0]/1E3, track_i.mw_vtx[1]/1E3);
+	    else if (om_i_data.om_num < 520)
+	      printf("*** this should not happen\n");
+	    else if (om_i_data.om_num < 552)
+	      xw0_vertex_histo.Fill(track_i.xw0_vtx[0]/1E3, track_i.xw0_vtx[1]/1E3);
+	    else if (om_i_data.om_num < 584)
+	      xw1_vertex_histo.Fill(track_i.xw1_vtx[0]/1E3, track_i.xw1_vtx[1]/1E3);
+	    else
+	      printf("*** this should not happen\n");
 	    // om_vertex_histo.Fill((track_i.mw_vtx[0]-mw0_column_y[om_i_info.column])/256, (track_i.mw_vtx[1]-mw0_row_z[om_i_info.row])/256);
 	  } else {
-	    mw1_vertex_histo.Fill(track_i.mw_vtx[0]/1E3, track_i.mw_vtx[1]/1E3);
+	    if (om_i_data.om_num < 260)
+	      printf("*** this should not happen\n");
+	    else if (om_i_data.om_num < 520)
+	      mw1_vertex_histo.Fill(track_i.mw_vtx[0]/1E3, track_i.mw_vtx[1]/1E3);
+	    else if (om_i_data.om_num < 584)
+	      printf("*** this should not happen\n");
+	    else if (om_i_data.om_num < 616)
+	      xw0_vertex_histo.Fill(track_i.xw0_vtx[0]/1E3, track_i.xw0_vtx[1]/1E3);
+	    else if (om_i_data.om_num < 648)
+	      xw1_vertex_histo.Fill(track_i.xw1_vtx[0]/1E3, track_i.xw1_vtx[1]/1E3);
+	    else
+	      printf("*** this should not happen\n");
 	    // om_vertex_histo.Fill((track_i.mw_vtx[0]-mw1_column_y[om_i_info.column])/256, (track_i.mw_vtx[1]-mw1_row_z[om_i_info.row])/256);
 	  }
+
 	  // printf("[%ld] %d => %d\n", entry, track_pair.id_i, track_pair.id_j);
+
 	} else {
+
+	  om1_index = associated_calo_index_j.front();
+	  om2_index = associated_calo_index_i.front();
+
+	  track1_index = track_pair.id_j;
+	  track2_index = track_pair.id_i;
+
 	  if ((track_j.flag & 0x1) == 0) {
-	    mw0_vertex_histo.Fill(-track_j.mw_vtx[0]/1E3, track_j.mw_vtx[1]/1E3);
-	    // om_vertex_histo.Fill((track_j.mw_vtx[0]-mw0_column_y[om_i_info.column])/256, (track_j.mw_vtx[1]-mw0_row_z[om_i_info.row])/256);
+	    if (om_j_data.om_num < 260)
+	      mw0_vertex_histo.Fill(track_j.mw_vtx[0]/1E3, track_j.mw_vtx[1]/1E3);
+	    else if (om_j_data.om_num < 520)
+	      printf("*** this should not happen\n");
+	    else if (om_j_data.om_num < 552)
+	      xw0_vertex_histo.Fill(track_j.xw0_vtx[0]/1E3, track_j.xw0_vtx[1]/1E3);
+	    else if (om_j_data.om_num < 584)
+	      xw1_vertex_histo.Fill(track_j.xw1_vtx[0]/1E3, track_j.xw1_vtx[1]/1E3);
+	    else
+	      printf("*** this should not happen\n");
+	    // om_vertex_histo.Fill((track_j.mw_vtx[0]-mw0_column_y[om_j_info.column])/256, (track_j.mw_vtx[1]-mw0_row_z[om_j_info.row])/256);
 	  } else {
-	    mw1_vertex_histo.Fill(track_j.mw_vtx[0]/1E3, track_j.mw_vtx[1]/1E3);
-	    // om_vertex_histo.Fill((track_j.mw_vtx[0]-mw1_column_y[om_i_info.column])/256, (track_j.mw_vtx[1]-mw1_row_z[om_i_info.row])/256);
+	    if (om_j_data.om_num < 260)
+	      printf("*** this should not happen\n");
+	    else if (om_j_data.om_num < 520)
+	      mw1_vertex_histo.Fill(track_j.mw_vtx[0]/1E3, track_j.mw_vtx[1]/1E3);
+	    else if (om_j_data.om_num < 584)
+	      printf("*** this should not happen\n");
+	    else if (om_j_data.om_num < 616)
+	      xw0_vertex_histo.Fill(track_j.xw0_vtx[0]/1E3, track_j.xw0_vtx[1]/1E3);
+	    else if (om_j_data.om_num < 648)
+	      xw1_vertex_histo.Fill(track_j.xw1_vtx[0]/1E3, track_j.xw1_vtx[1]/1E3);
+	    else
+	      printf("*** this should not happen\n");
+	    // om_vertex_histo.Fill((track_j.mw_vtx[0]-mw1_column_y[om_j_info.column])/256, (track_j.mw_vtx[1]-mw1_row_z[om_j_info.row])/256);
 	  }
+
 	  // printf("[%ld] %d <= %d\n", entry, track_pair.id_i, track_pair.id_j);
+
 	}
 
 	// if (track_pair.deltayz2 > 150*150)
 	//   printf("[%ld] %d-%d\n", entry, track_pair.id_i, track_pair.id_j);
 	// deltayz_tracks_histo.Fill(track_pair.deltay, track_pair.deltaz);
 	nb_crossing_electrons++;
+
+	layer_min_histo.Fill(track_i.layer_min); layer_min_histo.Fill(track_j.layer_min);
+	layer_max_histo.Fill(track_i.layer_max); layer_max_histo.Fill(track_j.layer_max);
+
+	row_min_histo.Fill(track_i.row_min); row_min_histo.Fill(track_j.row_min);
+	row_max_histo.Fill(track_i.row_max); row_max_histo.Fill(track_j.row_max);
+
+	// if (((track_i.flag & 0x20) != 0) && (track_i.layer_max < 7)) {printf("[%ld]\n", entry); continue;}
+	// if (((track_j.flag & 0x20) != 0) && (track_j.layer_max < 7)) {printf("[%ld]\n", entry); continue;}
+
+	const om_data & om1_data = ttd_data->calos[om1_index];
+	const om_data & om2_data = ttd_data->calos[om2_index];
+
+	const om_info_data & om1_info = om_info[om1_data.om_num];
+	const om_info_data & om2_info = om_info[om2_data.om_num];
+
+	if (bi207_976kev_mean[om1_data.om_num] == 0) continue;
+	if (bi207_976kev_mean[om2_data.om_num] == 0) continue;
+
+	const float energy1 = om1_data.charge / bi207_976kev_mean[om1_data.om_num];
+	const float energy2 = om2_data.charge / bi207_976kev_mean[om2_data.om_num];
+	// if ((energy1 < 1) && (energy2 < 1)) continue;
+
+	// if ((energy1 + energy2) > 5)
+	//   printf("\n[%ld] e1 + e2 = %.1f MeV (%d, %d)\n", entry, energy1 + energy2, om1_data.om_num, om2_data.om_num);
+
+	// if ((om1_data.om_num % 13) == 0)  printf("[%ld] from row 0\n", entry);
+	// if ((om1_data.om_num % 13) == 12) printf("[%ld] from row 12\n", entry);
+	// if ((om2_data.om_num % 13) == 0)  printf("[%ld] to row 0\n", entry);
+	// if ((om2_data.om_num % 13) == 12) printf("[%ld] to row 12\n", entry);
+
+	e2_e1_histo.Fill(energy1, energy2);
+	esum_histo.Fill(energy1+energy2);
+
+	const track_data & track1_data = ttd_data->tracks[track1_index];
+	const track_data & track2_data = ttd_data->tracks[track2_index];
+
+	float length1 = 0, length2 = 0;
+
+	if (om1_info.type == 0) {
+	  length1 += std::pow(435.0-0.0, 2);
+	  length1 += std::pow(track1_data.mw_vtx[0]-track1_data.src_vtx[0],2);
+	  length1 += std::pow(track1_data.mw_vtx[1]-track1_data.src_vtx[1],2);
+	  length1 = std::sqrt(length1);
+	} else if (om1_info.wall == 0) {
+	  length1 += std::pow(track1_data.xw0_vtx[0]-0.0, 2);
+	  length1 += std::pow(-2505.5-track1_data.src_vtx[0],2);
+	  length1 += std::pow(track1_data.xw0_vtx[1]-track1_data.src_vtx[1],2);
+	  length1 = std::sqrt(length1);
+	} else if (om1_info.wall == 1) {
+	  length1 += std::pow(track1_data.xw1_vtx[0]-0.0, 2);
+	  length1 += std::pow(+2505.5-track1_data.src_vtx[0],2);
+	  length1 += std::pow(track1_data.xw1_vtx[1]-track1_data.src_vtx[1],2);
+	  length1 = std::sqrt(length1);
+	}
+
+	if (om2_info.type == 0) {
+	  length2 += std::pow(435.0-0.0, 2);
+	  length2 += std::pow(track2_data.mw_vtx[0]-track2_data.src_vtx[0],2);
+	  length2 += std::pow(track2_data.mw_vtx[1]-track2_data.src_vtx[1],2);
+	  length2 = std::sqrt(length2);
+	} else if (om2_info.wall == 0) {
+	  length2 += std::pow(track2_data.xw0_vtx[0]-0.0, 2);
+	  length2 += std::pow(-2505.5-track2_data.src_vtx[0],2);
+	  length2 += std::pow(track2_data.xw0_vtx[1]-track2_data.src_vtx[1],2);
+	  length2 = std::sqrt(length2);
+	} else if (om2_info.wall == 1) {
+	  length2 += std::pow(track2_data.xw1_vtx[0]-0.0, 2);
+	  length2 += std::pow(+2505.5-track2_data.src_vtx[0],2);
+	  length2 += std::pow(track2_data.xw1_vtx[1]-track2_data.src_vtx[1],2);
+	  length2 = std::sqrt(length2);
+	}
+
+	const float deltat_exp = om2_data.time - om1_data.time;
+	const float deltat_theo_internal = tof_electron(length2, energy2) - tof_electron(length1, energy1);
+	const float deltat_theo_external = tof_electron(length1+length2, energy2);
+	deltat_tof_histo.Fill(deltat_exp-deltat_theo_internal, deltat_exp-deltat_theo_external);
+
+	deltat_for_t0_histo.Fill(om1_data.om_num, deltat_exp-deltat_theo_external);
+	deltat_for_t0_histo.Fill(om2_data.om_num, deltat_theo_external-deltat_exp);
+
+	// const double deltat_theo_internal = tof_electron(length1+length2, energy2);
+
+	// if (std::fabs(deltat_theo_external-deltat_exp) > 20) {
+	//   if (om2_data.om_num > 520)
+	//     printf("[%ld]  length1 = %.1f   length2 = %.1f\n", entry, length1, length2);
+	// }
+
       }
     }
 
   } // for (entry)
 
-  printf("\n%d crossing electrons \n", nb_crossing_electrons);
+  printf("\r%d crossing electrons \n", nb_crossing_electrons);
 
   // (new TCanvas)->SetLogy();
   // deltat_tracks_histo.Draw();
 
-  (new TCanvas)->SetLogy();
-  deltay_tracks_histo.Draw();
+  // (new TCanvas)->SetLogy();
+  // deltay_tracks_histo.Draw();
 
-  (new TCanvas)->SetLogy();
-  deltaz_tracks_histo.Draw();
+  // (new TCanvas)->SetLogy();
+  // deltaz_tracks_histo.Draw();
 
-  (new TCanvas ("", "", 700, 700))->SetLogz();
-  deltayz_tracks_histo.Draw("colz");
+  // (new TCanvas ("", "", 700, 700))->SetLogz();
+  // deltayz_tracks_histo.Draw("colz");
 
-  TEllipse *deltayz_cut1 = new TEllipse(0, 0, 150, 150);
-  deltayz_cut1->SetFillStyle(0);
-  deltayz_cut1->SetLineColor(kWhite);
-  deltayz_cut1->SetLineWidth(3);
-  deltayz_cut1->Draw();
+  // TEllipse *deltayz_cut1 = new TEllipse(0, 0, 150, 150);
+  // deltayz_cut1->SetFillStyle(0);
+  // deltayz_cut1->SetLineColor(kWhite);
+  // deltayz_cut1->SetLineWidth(3);
+  // deltayz_cut1->Draw();
 
-  TEllipse *deltayz_cut2 = new TEllipse(0, 0, 150, 150);
-  deltayz_cut2->SetFillStyle(0);
-  deltayz_cut2->SetLineColor(kBlack);
-  deltayz_cut2->SetLineWidth(2);
-  deltayz_cut2->Draw();
+  // TEllipse *deltayz_cut2 = new TEllipse(0, 0, 150, 150);
+  // deltayz_cut2->SetFillStyle(0);
+  // deltayz_cut2->SetLineColor(kBlack);
+  // deltayz_cut2->SetLineWidth(2);
+  // deltayz_cut2->Draw();
 
-  TCanvas *mw0_vtx_canvas = new TCanvas("mw0_vtx_canvas", "MW0 VERTEX");
+  return;
+
+  // TCanvas *mw0_vtx_canvas =
+  new TCanvas("mw0_vtx_canvas", "MW0 VERTEX");
   mw0_vertex_histo.Draw("colz");
 
-  TCanvas *mw1_vtx_canvas = new TCanvas("mw1_vtx_canvas", "MW1 VERTEX");
+  // TCanvas *mw1_vtx_canvas =
+  new TCanvas("mw1_vtx_canvas", "MW1 VERTEX");
   mw1_vertex_histo.Draw("colz");
+
+  TCanvas *xw_vtx_canvas = new TCanvas("xw_vtx_canvas", "XW VERTEX");
+  xw_vtx_canvas->Divide(2,1);
+
+  xw_vtx_canvas->cd(1);
+  xw0_vertex_histo.Draw("colz");
+
+  xw_vtx_canvas->cd(2);
+  xw1_vertex_histo.Draw("colz");
+}
+
+
+void run_march_2023()
+{
+  const char *data_path = "/sps/nemo/scratch/chauveau/production/root/production-v1/betabeta";
+  int run_number;
+
+  //
+
+  load_bi207_976kev_mean("database/bi207-mean-1048.txt");
+
+  run_number = 1046;
+  for (int part_index=0; part_index<6; part_index++) {
+    const std::string data_file (Form("%s/snemo_run-%d-%d_cd2ttd-residual.root", data_path, run_number, part_index));
+    crossing_electron(data_file.c_str());
+  }
+
+  run_number = 1051;
+  for (int part_index=0; part_index<6; part_index++) {
+    const std::string data_file (Form("%s/snemo_run-%d-%d_cd2ttd-residual.root", data_path, run_number, part_index));
+    crossing_electron(data_file.c_str());
+  }
+
+  run_number = 1054;
+  for (int part_index=0; part_index<6; part_index++) {
+    const std::string data_file (Form("%s/snemo_run-%d-%d_cd2ttd-residual.root", data_path, run_number, part_index));
+    crossing_electron(data_file.c_str());
+  }
+
+  //
+
+  load_bi207_976kev_mean("database/bi207-mean-1055.txt");
+
+  run_number = 1058;
+  for (int part_index=0; part_index<6; part_index++) {
+    const std::string data_file (Form("%s/snemo_run-%d-%d_cd2ttd-residual.root", data_path, run_number, part_index));
+    crossing_electron(data_file.c_str());
+  }
+
+  //
+
+  load_bi207_976kev_mean("database/bi207-mean-1059.txt");
+
+  run_number = 1062;
+  for (int part_index=0; part_index<6; part_index++) {
+    const std::string data_file (Form("%s/snemo_run-%d-%d_cd2ttd-residual.root", data_path, run_number, part_index));
+    crossing_electron(data_file.c_str());
+  }
+
+  //
+
+  float om_entries_sum = 0;
+  float om_entries_stat = 0;
+
+  for (int om=0; om<520; om++) {
+    float om_entries = deltat_for_t0_histo.Integral(1+om, 1+om, -1, -1);
+    if (om_entries == 0) continue;
+    om_entries_sum += om_entries;
+    om_entries_stat++;
+  }
+
+  const float om_entries_mean = om_entries_sum/om_entries_stat;
+  const float om_entries_threshold = om_entries_mean/10;
+
+  float t0_correction[520];
+  memset(t0_correction, 0, sizeof(t0_correction));
+
+  for (int om=0; om<520; om++) {
+
+    TH1F *deltat_om_histo = (TH1F*)(deltat_for_t0_histo.ProjectionY("deltat_om_histo", 1+om, 1+om));
+    if (deltat_om_histo->GetEntries() < om_entries_threshold) continue;
+
+    TF1 deltat_fit ("deltat_fit", "gaus", -10, 10);
+    deltat_om_histo->Fit("deltat_fit", "0QR");
+
+    for (int iteration=0; iteration<3; iteration++) {
+      deltat_fit.SetRange(deltat_fit.GetParameter(1)-3*deltat_fit.GetParameter(2), deltat_fit.GetParameter(1)+3*deltat_fit.GetParameter(2));
+      deltat_om_histo->Fit("deltat_fit", "0QR");
+    }
+
+    t0_correction[om] = deltat_fit.GetParameter(1);
+    // printf("[%03d]   %+5.3f +- %5.3f   %+5.3f +- %5.3f\n", om,
+    // 	   deltat_fit.GetParameter(1), deltat_fit.GetParError(1),
+    // 	   deltat_om_histo->GetMean(), deltat_om_histo->GetMeanError());
+
+    delete deltat_om_histo;
+  }
+
+  {
+    std::ofstream t0_correction_file ("t0-correction.txt");
+
+    for (int om=0; om<520; om++)
+      if (t0_correction[om] != 0)
+	t0_correction_file << om << "\t" << t0_correction[om] << std::endl;
+
+    t0_correction_file.close();
+  }
+
+
+}
+
+
+int main (int argc, char *argv[])
+{
+  if (argc < 2)
+    return 0;
+
+  gSystem->Load("/sps/nemo/scratch/chauveau/software/github-emchauve-falaise-modules/build-falaise-upgrade-udd2cd/libFalaiseModulesDictionnary.so");
+
+  crossing_electron(argv[1]);
+
+  return 0;
 }

@@ -54,10 +54,6 @@ int main (int argc, char *argv[])
 
   } // for iarg
 
-  if (event_number < 0) {
-    std::cout << "*** missing event number" << std::endl;
-    return 1;}
-
   if (input_filename == "") {
 
     // build filename using udd_path + run_number
@@ -72,6 +68,10 @@ int main (int argc, char *argv[])
     input_filename = udd_path + "snemo_run-" + std::to_string(run_number) + "_udd.brio";
 
   }
+
+  if (event_number < 0) {
+    std::cout << "*** missing event number" << std::endl;
+    return 1;}
 
   std::cout << "input file = " << input_filename << std::endl;
   std::cout << "output file = " << output_filename << std::endl;
