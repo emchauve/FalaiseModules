@@ -4,6 +4,7 @@
 #include "TFile.h"
 #include "TH1F.h"
 #include "TH2F.h"
+#include "TROOT.h"
 #include "TStyle.h"
 #include "TSystem.h"
 #include "TTree.h"
@@ -65,6 +66,21 @@ void init_om_database()
     // printf("[%d] %s\n", om_num, om_info[om_num].label.c_str());
 
   } // for (om_num);
+
+}
+
+double om_t0[712];
+
+void init_om_t0(const char *t0_filename)
+{
+  memset(om_t0, 0, sizeof(om_t0));
+
+  std::ifstream t0_file (t0_filename);
+
+  int om;
+
+  while (t0_file >> om)
+    t0_file >> om_t0[om];
 
 }
 
@@ -361,11 +377,14 @@ typedef struct {
   int nb_combinaisons;
 } best_track_pair;
 
+
 void crossing_electron(const char *ttd_residual_filename)
 {
   // gStyle->SetOptStat(1);
 
   init_om_database();
+  // init_om_t0("calo-t0-manu-elvis.txt");
+  init_om_t0("calo-t0-swmeas-manu-v3.txt");
 
   // deltat_neighbor_om.Reset();
   // deltat_tracks_histo.Reset();
@@ -378,8 +397,12 @@ void crossing_electron(const char *ttd_residual_filename)
   // deltat_om_histo.Reset();
 
   // TFile *ttd_residual_file = new TFile ("/home/chauveau/Software/Falaise/supernemo-dbd-develop/test/snemo_run-2683_ttd-cimrman_residual.root", "READ");
-  TFile *ttd_residual_file = new TFile (ttd_residual_filename, "READ");
-  TTree *ttd_residual = (TTree*)(ttd_residual_file->Get("ttd_residual"));
+  TFile ttd_residual_file (ttd_residual_filename, "READ");
+  if (!ttd_residual_file.IsOpen()) return;
+  ttd_residual_file.Print();
+  gROOT->cd();
+
+  TTree *ttd_residual = (TTree*)(ttd_residual_file.Get("ttd_residual"));
 
   ttd_residual_data *ttd_data = new ttd_residual_data;
   ttd_residual->SetBranchAddress("ttd", &ttd_data);
@@ -645,15 +668,13 @@ void crossing_electron(const char *ttd_residual_filename)
 
 	const om_data & om_i_data = ttd_data->calos[associated_calo_index_i.front()];
 	const om_data & om_j_data = ttd_data->calos[associated_calo_index_j.front()];
-
-	const bool has_xw = (om_i_data.om_num >= 520) || (om_j_data.om_num >= 520);
-	// if (om_i_data.om_num >= 520) continue;
-	// if (om_j_data.om_num >= 520) continue;
+	// const bool has_xw = (om_i_data.om_num >= 520) || (om_j_data.om_num >= 520);
 
 	deltay_tracks_histo.Fill(track_pair.deltay);
 	deltaz_tracks_histo.Fill(track_pair.deltaz);
 
-	const double deltat_om = om_j_data.time - om_i_data.time;
+	// const double deltat_om = om_j_data.time - om_i_data.time;
+	const float deltat_om = (om_j_data.raw_time*1E9-om_t0[om_j_data.om_num]) - (om_i_data.raw_time*1E9-om_t0[om_i_data.om_num]);
 	deltat_om_histo.Fill(deltat_om);
 
 	// if ((std::fabs(deltat_om) > 10) && (std::fabs(deltat_om) < 100)) {
@@ -663,7 +684,8 @@ void crossing_electron(const char *ttd_residual_filename)
 	size_t om1_index = 0, om2_index = 0;
 	size_t track1_index = 0, track2_index = 0;
 
-	if (om_i_data.time < om_j_data.time) {
+
+	if (deltat_om > 0) { // om_i_data.time < om_j_data.time) {
 
 	  om1_index = associated_calo_index_i.front();
 	  om2_index = associated_calo_index_j.front();
@@ -818,7 +840,9 @@ void crossing_electron(const char *ttd_residual_filename)
 	  length2 = std::sqrt(length2);
 	}
 
-	const float deltat_exp = om2_data.time - om1_data.time;
+	// const float deltat_exp = om2_data.time - om1_data.time;
+	const float deltat_exp = (om2_data.raw_time*1E9-om_t0[om2_data.om_num]) - (om1_data.raw_time*1E9-om_t0[om1_data.om_num]);
+
 	const float deltat_theo_internal = tof_electron(length2, energy2) - tof_electron(length1, energy1);
 	const float deltat_theo_external = tof_electron(length1+length2, energy2);
 	deltat_tof_histo.Fill(deltat_exp-deltat_theo_internal, deltat_exp-deltat_theo_external);
@@ -894,11 +918,11 @@ void run_march_2023()
 
   load_bi207_976kev_mean("database/bi207-mean-1048.txt");
 
-  run_number = 1046;
-  for (int part_index=0; part_index<6; part_index++) {
-    const std::string data_file (Form("%s/snemo_run-%d-%d_cd2ttd-residual.root", data_path, run_number, part_index));
-    crossing_electron(data_file.c_str());
-  }
+  // run_number = 1046;
+  // for (int part_index=0; part_index<6; part_index++) {
+  //   const std::string data_file (Form("%s/snemo_run-%d-%d_cd2ttd-residual.root", data_path, run_number, part_index));
+  //   crossing_electron(data_file.c_str());
+  // }
 
   run_number = 1051;
   for (int part_index=0; part_index<6; part_index++) {
@@ -934,47 +958,64 @@ void run_march_2023()
 
   //
 
-  float om_entries_sum = 0;
-  float om_entries_stat = 0;
+  float mw_om_entries_sum = 0, mw_om_entries_stat = 0;
+  float xw_om_entries_sum = 0, xw_om_entries_stat = 0;
 
   for (int om=0; om<520; om++) {
     float om_entries = deltat_for_t0_histo.Integral(1+om, 1+om, -1, -1);
     if (om_entries == 0) continue;
-    om_entries_sum += om_entries;
-    om_entries_stat++;
+    mw_om_entries_sum += om_entries;
+    mw_om_entries_stat++;
   }
 
-  const float om_entries_mean = om_entries_sum/om_entries_stat;
-  const float om_entries_threshold = om_entries_mean/10;
+  for (int om=520; om<648; om++) {
+    float om_entries = deltat_for_t0_histo.Integral(1+om, 1+om, -1, -1);
+    if (om_entries == 0) continue;
+    xw_om_entries_sum += om_entries;
+    xw_om_entries_stat++;
+  }
 
-  float t0_correction[520];
+  const float mw_om_entries_mean = mw_om_entries_sum/mw_om_entries_stat;
+  const float mw_om_entries_threshold = mw_om_entries_mean/10;
+
+  const float xw_om_entries_mean = xw_om_entries_sum/xw_om_entries_stat;
+  const float xw_om_entries_threshold = xw_om_entries_mean/10;
+
+  float t0_correction[648];
   memset(t0_correction, 0, sizeof(t0_correction));
 
-  for (int om=0; om<520; om++) {
+  for (int om=0; om<648; om++) {
 
-    TH1F *deltat_om_histo = (TH1F*)(deltat_for_t0_histo.ProjectionY("deltat_om_histo", 1+om, 1+om));
-    if (deltat_om_histo->GetEntries() < om_entries_threshold) continue;
+    TH1D *deltat_for_t0_om_histo = deltat_for_t0_histo.ProjectionY("deltat_for_t0_om_histo", 1+om, 1+om);
 
-    TF1 deltat_fit ("deltat_fit", "gaus", -10, 10);
-    deltat_om_histo->Fit("deltat_fit", "0QR");
+    if ((om < 520) && (deltat_for_t0_om_histo->GetEntries() < mw_om_entries_threshold)) {
+      printf("+++ discarding low stat OM %d\n", om);
+      continue;}
+
+    if ((om >= 520) && (deltat_for_t0_om_histo->GetEntries() < xw_om_entries_threshold)) {
+      printf("+++ discarding low stat OM %d\n", om);
+      continue;}
+
+    TF1 deltat_fit ("deltat_fit", "gaus", -25, 25);
+    deltat_for_t0_om_histo->Fit("deltat_fit", "0QR");
 
     for (int iteration=0; iteration<3; iteration++) {
       deltat_fit.SetRange(deltat_fit.GetParameter(1)-3*deltat_fit.GetParameter(2), deltat_fit.GetParameter(1)+3*deltat_fit.GetParameter(2));
-      deltat_om_histo->Fit("deltat_fit", "0QR");
+      deltat_for_t0_om_histo->Fit("deltat_fit", "0QR");
     }
 
     t0_correction[om] = deltat_fit.GetParameter(1);
     // printf("[%03d]   %+5.3f +- %5.3f   %+5.3f +- %5.3f\n", om,
     // 	   deltat_fit.GetParameter(1), deltat_fit.GetParError(1),
-    // 	   deltat_om_histo->GetMean(), deltat_om_histo->GetMeanError());
+    // 	   deltat_for_t0_om_histo->GetMean(), deltat_for_t0_om_histo->GetMeanError());
 
-    delete deltat_om_histo;
+    delete deltat_for_t0_om_histo;
   }
 
   {
     std::ofstream t0_correction_file ("t0-correction.txt");
 
-    for (int om=0; om<520; om++)
+    for (int om=0; om<648; om++)
       if (t0_correction[om] != 0)
 	t0_correction_file << om << "\t" << t0_correction[om] << std::endl;
 
@@ -984,6 +1025,27 @@ void run_march_2023()
 
 }
 
+void t0_correction(const char *input, const char *correction, const char *output)
+{
+  int om; float t0_value[712];
+  memset(t0_value, 0, sizeof(t0_value));
+
+  std::ifstream input_file (input);
+  while (input_file >> om)
+    input_file >> t0_value[om];
+
+  std::ifstream correction_file (correction);
+  while (correction_file >> om) {
+    float correction_value;
+    correction_file >> correction_value;
+    t0_value[om] -= correction_value;
+  }
+
+  std::ofstream output_file (output);
+  for (om=0; om<712; om++)
+    output_file << om << "\t" << t0_value[om] << std::endl;
+
+}
 
 int main (int argc, char *argv[])
 {
@@ -993,6 +1055,6 @@ int main (int argc, char *argv[])
   gSystem->Load("/sps/nemo/scratch/chauveau/software/github-emchauve-falaise-modules/build-falaise-upgrade-udd2cd/libFalaiseModulesDictionnary.so");
 
   crossing_electron(argv[1]);
-
+  
   return 0;
 }

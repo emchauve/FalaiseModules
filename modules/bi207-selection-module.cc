@@ -890,7 +890,7 @@ void bi207_selection_module::fill_bi207_electron_data(bi207_electron_data & bi20
   bi207_electron.charge = -pcd_calo_hit->get_charge()/(1E-9*CLHEP::volt*CLHEP::second);
   bi207_electron.energy = cd_calo_hit->get_energy()/CLHEP::MeV;
   bi207_electron.time = cd_calo_hit->get_time()/CLHEP::nanosecond;
-  bi207_electron.raw_time = pcd_calo_hit->get_time()/CLHEP::nanosecond;
+  bi207_electron.raw_time = pcd_calo_hit->get_time()/CLHEP::second;
 
   bi207_electron.track.cd_id = cd_calo_hit->get_hit_id();
   bi207_electron.track.tcd_id = particle->get_trajectory().get_cluster().get_cluster_id();
@@ -1116,7 +1116,7 @@ void bi207_selection_module::fill_bi207_gamma_data(bi207_gamma_data & bi207_gamm
   bi207_gamma.charge = -pcd_calo_hit->get_charge()/(1E-9*CLHEP::volt*CLHEP::second);
   bi207_gamma.energy = cd_calo_hit->get_energy()/CLHEP::MeV;
   bi207_gamma.time = cd_calo_hit->get_time()/CLHEP::nanosecond;
-  bi207_gamma.raw_time = pcd_calo_hit->get_time()/CLHEP::nanosecond;
+  bi207_gamma.raw_time = pcd_calo_hit->get_time()/CLHEP::second;
 
   const geomtools::vector_3d track_vector = _om_position_[bi207_gamma.om_num] - _bi207_position_[source_id];
   bi207_gamma.track.length = track_vector.mag()/CLHEP::mm;
